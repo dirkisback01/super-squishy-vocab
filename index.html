@@ -180,7 +180,7 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const norm = s => s.trim().toLowerCase().replace(/\s+/g, ' ');
 const lev = (a, b) => { const d = Array.from({length: a.length + 1}, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
 
-function fresh() { return {v: 2, sp: 0, goalMin: 25, squish: {}, squishLog: [], pid: '', redeemed: {}, given: [], farts: true, day: '', daySp: 0, streak: 0, lastGoal: '', placed: false, level: null, rung: 1, grade: 4, passed: {}, gradePassed: {}, testLock: {}, words: {}, spotted: {}, log: {}, guesses: 0, offset: 0, sessions: 0, idk: 0, know: {}, map: {}, recent: [], hist: []}; }
+function fresh() { return {v: 2, sp: 0, goalMin: 25, squish: {}, squishLog: [], pid: '', redeemed: {}, given: [], farts: true, voice: 'squishy', talk: true, day: '', daySp: 0, streak: 0, lastGoal: '', placed: false, level: null, rung: 1, grade: 4, passed: {}, gradePassed: {}, testLock: {}, words: {}, spotted: {}, log: {}, guesses: 0, offset: 0, sessions: 0, idk: 0, know: {}, map: {}, recent: [], hist: []}; }
 function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v) return Object.assign(fresh(), s); } catch (e) {} return fresh(); }
 let S = load();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -225,7 +225,7 @@ function squishy(cls) {
 function react(kind) {
   const sq = document.getElementById('sq'); const b = document.getElementById('bub');
   if (sq) { sq.classList.remove('good', 'miss'); void sq.getBoundingClientRect(); sq.classList.add(kind); }
-  if (b) b.textContent = pick(LINES[kind]);
+  if (b) { b.textContent = pick(LINES[kind]); talk(b.textContent); }
 }
 function popup(n, label) {
   const d = document.createElement('div'); d.className = 'pop ' + (n >= 0 ? 'plus' : 'minus');
@@ -253,10 +253,13 @@ function pts(n, label, bonusOnly) {
   liveUpdate(); save();
 }
 const speakerIcon = (sz) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="#1d1830" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="#1d1830"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>`;
-function say(text) {
-  try { const ss = window.speechSynthesis; ss.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = .85;
+const VOICES = {squishy: {name: 'Squishy (squeaky)', word: [1.45, .85], line: [1.9, 1]}, normal: {name: 'Normal', word: [1, .85], line: [1, .95]}, giant: {name: 'Giant Squishy (deep)', word: [.6, .8], line: [.45, .85]}};
+function say(text, kind) {
+  try { const ss = window.speechSynthesis; ss.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US';
+    const vp = (VOICES[S.voice] || VOICES.squishy)[kind === 'line' ? 'line' : 'word']; u.pitch = vp[0]; u.rate = vp[1];
     const v = ss.getVoices().find(v => v.lang === 'en-US' && /samantha|google|ava|allison/i.test(v.name)) || ss.getVoices().find(v => v.lang === 'en-US'); if (v) u.voice = v; ss.speak(u); } catch (e) {}
 }
+const talk = text => { if (S.talk !== false) say(text, 'line'); };
 const sayWord = w => say(`${w.w}. ... ${w.ex}`);
 try { speechSynthesis.getVoices(); } catch (e) {}
 const R = {};
@@ -387,7 +390,7 @@ function nextReveal() {
     <span class="rar" style="background:${RARITY_BG[r.s.rar]};color:${RARITY_INK[r.s.rar]}">${RARITY[r.s.rar]} · ${esc(r.s.theme)}</span>
     <p class="muted" style="margin:10px 0 16px">${r.isNew ? `That's ${owned()} of 100 in your album.` : `You now have ${S.squish[r.s.id]} of these. Great for trading!`}</p>
     <button class="btn" data-x="close">Put it in my album</button></div>`;
-  document.body.appendChild(ov); chime();
+  document.body.appendChild(ov); chime(); setTimeout(() => talk((r.isNew ? 'New squishy! ' : 'Another one! ') + r.s.name + '!'), 700);
   const cols = ['#ffd43b', '#ff7aa8', '#35a9e0', '#8bd13d', '#a77df2', '#ff9d42', '#fff'];
   const burst = (cx, cy, delay) => { for (let i = 0; i < 22; i++) { const e = document.createElement('span'); e.className = 'spark'; const ang = i / 22 * Math.PI * 2, dist = 70 + Math.random() * 70;
     e.style.left = cx + '%'; e.style.top = cy + '%'; e.style.background = cols[(i + Math.floor(delay * 10)) % cols.length];
@@ -506,7 +509,7 @@ function home() {
   <h2 style="margin-top:22px">Your journey</h2>
   <div class="grades">${grades}</div>
   <div class="foot"><button class="linkish" data-act="parent">For grown-ups</button></div>`, {
-    tap() { react('good'); const b = document.getElementById('bub'); if (b) b.textContent = pick(LINES.tap); },
+    tap() { react('good'); const b = document.getElementById('bub'); if (b) { b.textContent = pick(LINES.tap); talk(b.textContent); } },
     goal(el) { S.goalMin = +el.dataset.m; save(); home(); },
     start() { S.placed ? R.startTraining() : R.startPlacement(); },
     gate() { R.startGate(); },
@@ -558,6 +561,9 @@ function parentView(confirmReset) {
   <textarea id="bk" readonly>${esc(JSON.stringify(S))}</textarea><div class="row" style="margin:8px 0 16px"><button class="btn small" data-act="copy">Copy backup</button><span id="cm" class="muted"></span></div>
   <textarea id="rs" placeholder="Paste a backup here"></textarea><div class="row" style="margin-top:8px"><button class="btn small ghost" data-act="restore">Restore from backup</button><span id="rm" class="muted"></span></div></div>
   <div class="card"><h2>Sounds and squishies</h2><div class="row"><button class="btn small ghost" data-act="farts">Fart sound every 100 points: ${S.farts === false ? 'off' : 'on'}</button><button class="btn small ghost" data-act="toot">Test the toot</button></div>
+  <h2 style="margin-top:16px">Squishy's voice</h2><div class="seg">${Object.entries(VOICES).map(([k, v]) => `<button data-act="voice" data-v="${k}" aria-pressed="${(S.voice || 'squishy') === k}">${v.name}</button>`).join('')}</div>
+  <div class="row" style="margin-top:10px"><button class="btn small ghost" data-act="talk">Squishy says his lines out loud: ${S.talk === false ? 'off' : 'on'}</button><button class="btn small ghost" data-act="tryv">Hear the voice</button></div>
+  <p class="muted" style="font-size:14px">Vocabulary words are read a little slower and clearer than Squishy's jokes, so spelling still works. The voice uses the iPad's own speech, so it sounds slightly different on each device.</p>
   <p class="muted" style="font-size:15px">Squishies collected: ${owned()} of 100. Player code for trading: ${myPid()}.</p></div>
   <div class="card"><h2>Testing tools</h2><div class="row"><button class="btn small ghost" data-act="day">Pretend a day passed</button><button class="btn small ghost" data-act="win">Win a test squishy</button>
   <button class="btn small ghost" data-act="redo">Redo placement test</button><button class="btn small ghost" data-act="reset" style="${confirmReset ? 'background:var(--badbg);border-color:var(--bad)' : ''}">${confirmReset ? 'Tap again to erase everything' : 'Erase all progress'}</button></div>
@@ -566,7 +572,7 @@ function parentView(confirmReset) {
     copy() { const t = document.getElementById('bk').value; const m = document.getElementById('cm'); try { navigator.clipboard.writeText(t).then(() => m.textContent = 'Copied', () => { m.textContent = 'Select the text and copy it'; }); } catch (e) { m.textContent = 'Select the text and copy it'; } },
     restore() { const m = document.getElementById('rm'); try { const s = JSON.parse(document.getElementById('rs').value); if (!s || !s.v || !s.words) throw 0; S = Object.assign(fresh(), s); save(); m.textContent = 'Restored'; setTimeout(home, 600); } catch (e) { m.textContent = 'That backup text is not valid'; } },
     day() { S.offset++; save(); parentView(); },
-    farts() { S.farts = S.farts === false; save(); parentView(); }, toot() { const f = S.farts; S.farts = true; fart(); S.farts = f; }, win() { award('Test squishy from the grown-ups page'); },
+    farts() { S.farts = S.farts === false; save(); parentView(); }, voice(el) { S.voice = el.dataset.v; save(); parentView(); say("Hi! I'm Squishy. Reluctant. Maya was reluctant to jump into the cold pool.", 'line'); }, talk() { S.talk = S.talk === false; save(); parentView(); }, tryv() { say("Hi! I'm Squishy, and I eat words for breakfast!", 'line'); setTimeout(() => say('Reluctant. ... Maya was reluctant to jump into the cold pool.', 'word'), 2600); }, toot() { const f = S.farts; S.farts = true; fart(); S.farts = f; }, win() { award('Test squishy from the grown-ups page'); },
     redo() { S.words = {}; S.know = {}; S.map = {}; S.placed = false; S.level = null; S.rung = 1; S.grade = 4; S.passed = {}; S.gradePassed = {}; S.testLock = {}; S.recent = []; save(); home(); },
     reset() { if (!confirmReset) return parentView(true); S = fresh(); save(); home(); }
   });
@@ -592,7 +598,7 @@ function shell(ctx, body) {
   const ticker = ctx.mode === 'train' ? `<div class="tick" id="tick" aria-live="polite">${tickHtml()}</div>` : '';
   return `<div class="top"><div class="mini" data-act="tap">${squishy()}</div><div class="say" id="bub">${esc(ctx.line || (ctx.mode === 'test' ? 'Test time. You can do this!' : pick(LINES.hi)))}</div><button class="btn ghost small" data-act="stop">Stop</button></div>${prog}${strip}<div class="card">${body}</div>${ticker}`;
 }
-function base(ctx, extra) { return Object.assign({ tap() { react('good'); const b = document.getElementById('bub'); if (b) b.textContent = pick(LINES.tap); }, stop() { ctx.stop(); } }, extra); }
+function base(ctx, extra) { return Object.assign({ tap() { react('good'); const b = document.getElementById('bub'); if (b) { b.textContent = pick(LINES.tap); talk(b.textContent); } }, stop() { ctx.stop(); } }, extra); }
 const idkBtn = '<div class="idk"><button class="linkish" data-act="idk">I don\'t know</button></div>';
 function noted(w) { const s = ws(w.w); s.idk = (s.idk || 0) + 1; S.idk++; if (EV) { note(0, "Said I don't know: no points lost"); popup(0, 'Honest!'); liveUpdate(); } save(); }
 function score(ctx, ok, n, guess, label) { react(ok ? 'good' : 'miss'); if (ctx.mode === 'train') { S.recent = (S.recent || []).concat([!!ok]).slice(-20); if (guess) S.guesses++; pts(n, label); } }
