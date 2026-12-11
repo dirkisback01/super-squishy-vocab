@@ -72,7 +72,7 @@ h2{font-size:24px;margin:0 0 10px;font-weight:600}
 .grade .bar i{background:var(--gc)}
 .pips{display:flex;gap:4px;margin:12px 0 8px;flex-wrap:wrap}
 .pip{width:27px;height:27px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:600;border:2px solid var(--line);background:var(--bg);color:var(--soft)}
-.pip.on{background:var(--gc);border-color:var(--gc);color:#1d1830}.pip.cur{border:3px solid var(--gc);color:var(--ink)}
+.pip.on{background:var(--gc);border-color:var(--gc);color:#1d1830}.pip.skip{background:var(--bg);border:2px dashed var(--gc);color:var(--ink)}.pip.cur{border:3px solid var(--gc);color:var(--ink)}
 .lock{opacity:.6}
 .foot{text-align:center;margin-top:24px}
 .linkish{background:none;border:0;color:var(--soft);text-decoration:underline;cursor:pointer;min-height:44px;font-size:16px}
@@ -97,7 +97,9 @@ h2{font-size:24px;margin:0 0 10px;font-weight:600}
 .type{display:flex;gap:10px;flex-wrap:wrap}
 .ans{flex:1 1 240px;min-height:60px;border-radius:18px;border:3px solid var(--line);background:var(--card);padding:10px 16px;font-size:24px;letter-spacing:1px}
 .msg{min-height:28px;font-weight:500;margin:10px 0 0}
-.msg.ok{color:var(--good)}.msg.no{color:var(--bad)}
+.msg.ok{color:var(--good)}.msg.no{color:var(--bad)}.msg.warn{color:light-dark(#c2410c,#fb923c)}
+.ans.close{border-color:light-dark(#ea580c,#fb923c)}
+@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}.shake{animation:shake .4s}
 .speak{width:120px;height:120px;border-radius:50%;border:0;background:var(--g);box-shadow:0 6px 0 var(--gd);cursor:pointer;display:grid;place-items:center;margin:4px auto 16px}
 .speak:active{transform:translateY(3px);box-shadow:0 3px 0 var(--gd)}
 .idk{margin-top:14px;text-align:right}
@@ -190,6 +192,15 @@ const lev = (a, b) => { const d = Array.from({length: a.length + 1}, (_, i) => [
 function fresh() { return {v: 2, sp: 0, goalMin: 25, squish: {}, squishLog: [], pid: '', redeemed: {}, given: [], farts: true, voice: 'squishy', talk: true, day: '', daySp: 0, streak: 0, lastGoal: '', placed: false, level: null, rung: 1, grade: 4, passed: {}, gradePassed: {}, testLock: {}, words: {}, spotted: {}, log: {}, guesses: 0, offset: 0, sessions: 0, idk: 0, know: {}, map: {}, recent: [], hist: []}; }
 function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v) return Object.assign(fresh(), s); } catch (e) {} return fresh(); }
 let S = load();
+(function migrate() {
+  if (!S.placed || S.placeSum) return;
+  const lv = S.level || S.rung || 1, B = {}; for (const w of WORDS) B[w.w] = w;
+  for (const r in S.passed) if (S.passed[r] === true && +r < lv && !(S.testLock || {})['r' + r]) S.passed[r] = 'place';
+  for (const g in S.gradePassed) if (S.gradePassed[g] === true && (g - 4) * 7 + 7 < lv) S.gradePassed[g] = 'place';
+  S.placeSum = {}; for (const [w, k] of Object.entries(S.know || {})) { const b = B[w]; if (!b) continue; const t = S.placeSum[b.g] || (S.placeSum[b.g] = {tried: 0, knew: 0}); t.tried++; if (k === 'known') t.knew++; }
+  if (!S.streakDay && S.streak === 0) { S.streak = 1; S.streakDay = S.day || ''; }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+})();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 function dstr(n) { const d = new Date(Date.now() + (S.offset + n) * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 const today = () => dstr(0);
@@ -218,7 +229,7 @@ document.addEventListener('change', e => { const el = e.target.closest('[data-ch
 document.addEventListener('input', e => { const m = document.getElementById('msg'); if (m && m.dataset.err) { m.textContent = ''; delete m.dataset.err; } });
 
 function squishy(cls) {
-  const s = 1 + Math.min(.35, mastered() * .006);
+  const s = 1 + Math.min(.35, jarCount() * .0025);
   return `<svg viewBox="0 0 200 200" aria-hidden="true"><g class="sq ${cls || ''}" id="sq"><g transform="translate(100 186) scale(${s.toFixed(3)}) translate(-100 -186)">
 <ellipse cx="100" cy="188" rx="70" ry="9" fill="#000" opacity=".12"/>
 <path d="M100 34C152 34 180 78 182 124C184 166 150 188 100 188C50 188 16 166 18 124C20 78 48 34 100 34Z" fill="var(--g)" stroke="var(--gd)" stroke-width="5"/>
@@ -248,15 +259,16 @@ function liveUpdate() {
   if (p && EV) { const v = EV.reduce((a, e) => a + e.n, 0); p.textContent = sgn(v) + ' this session'; }
 }
 function note(n, label) { rollDay(); if (EV) EV.push({n, label}); S.hist = (S.hist || []).concat([{d: S.day, n, label}]).slice(-300); }
+function bumpStreak() { if (S.streakDay === today()) return false; S.streak = S.streakDay === dstr(-1) ? S.streak + 1 : 1; S.streakDay = today(); return true; }
 function pts(n, label, bonusOnly) {
   rollDay(); const before = S.sp; S.sp = Math.max(0, S.sp + n); note(n, label);
   if (n > 0 && Math.floor(S.sp / 100) > Math.floor(before / 100)) setTimeout(() => { fart(); popup(Math.floor(S.sp / 100) * 100, 'Toot! You passed'); }, 900);
   if (bonusOnly) { S.log[S.day] = (S.log[S.day] || 0) + n; popup(n, label); liveUpdate(); return save(); } S.daySp += n; S.log[S.day] = (S.log[S.day] || 0) + n; popup(n, label);
   if (S.lastGoal !== today() && S.daySp >= GOALS[S.goalMin]) {
-    S.streak = S.lastGoal === dstr(-1) ? S.streak + 1 : 1; S.lastGoal = today();
+    S.lastGoal = today(); const bumped = bumpStreak();
     const bonus = Math.round(GOALS[S.goalMin] * .1); S.sp += bonus; S.daySp += bonus; S.log[S.day] += bonus;
     note(bonus, 'Daily goal reached (+10%)'); setTimeout(() => popup(bonus, 'Goal reached!'), 700);
-    setTimeout(() => { award("You reached today's goal!"); if (S.streak % 7 === 0) award(S.streak + '-day streak!', 1); }, 1500);
+    setTimeout(() => { award("You reached today's goal!"); if (bumped && S.streak % 7 === 0) award(S.streak + '-day streak!', 1); }, 1500);
   }
   liveUpdate(); save();
 }
@@ -483,22 +495,23 @@ function home() {
   rollDay(); S.grade = gd(S.rung)[0]; setGrade(); save();
   const goal = GOALS[S.goalMin], pct = clamp(S.daySp / goal * 100, 0, 100);
   const [cg, cl] = gd(S.rung), lw = rungWords(S.rung).length, ln = rungLearned(S.rung), st = gateState();
-  const gstatus = g => S.gradePassed[g] || (S.placed && g < cg) ? 'Passed' : g === cg ? (S.placed ? 'Level ' + cl + ' of 7' : 'Start here') : 'Locked';
+  const gstatus = g => S.gradePassed[g] === 'place' ? 'Tested out' : S.gradePassed[g] ? 'Passed' : (S.placed && g < cg) ? 'Tested out' : g === cg ? (S.placed ? 'Level ' + cl + ' of 7' : 'Start here') : 'Locked';
   const grades = [4, 5, 6].map(g => `<div class="grade ${g === cg ? 'now' : ''} ${g > cg ? 'lock' : ''}" style="--gc:${GC[g][0]}">
       <div class="row between"><b><span class="dot"></span>Grade ${g}</b><span class="muted" style="font-size:15px">${gstatus(g)}</span></div>
-      <div class="pips">${[1, 2, 3, 4, 5, 6, 7].map(l => { const r = (g - 4) * LV + l; return `<span class="pip ${S.passed[r] ? 'on' : r === S.rung && S.placed ? 'cur' : ''}" title="Level ${l}">${S.passed[r] ? '&#10003;' : l}</span>`; }).join('')}</div>
-      <div class="muted" style="font-size:15px">${gradeWords(g).filter(w => learned(w.w)).length} of ${gradeWords(g).length} words learned</div></div>`).join('')
+      <div class="pips">${[1, 2, 3, 4, 5, 6, 7].map(l => { const r = (g - 4) * LV + l; return `<span class="pip ${S.passed[r] === 'place' ? 'skip' : S.passed[r] ? 'on' : r === S.rung && S.placed ? 'cur' : ''}" title="Level ${l}${S.passed[r] === 'place' ? ': tested out in the placement test' : S.passed[r] ? ': passed' : ''}">${S.passed[r] === 'place' ? '&#8631;' : S.passed[r] ? '&#10003;' : l}</span>`; }).join('')}</div>
+      <div style="font-size:15px"><b>${gradeWords(g).filter(w => learned(w.w)).length}</b> of ${gradeWords(g).length} words in your jar</div>
+      ${S.placeSum && S.placeSum[g] && S.placeSum[g].tried ? `<div class="muted" style="font-size:14px">Placement test: knew ${S.placeSum[g].knew} of ${S.placeSum[g].tried} words tried</div>` : ''}</div>`).join('')
     + (S.gradePassed[6] ? `<div class="grade" style="--gc:${GC[7][0]}"><b><span class="dot"></span>Grade 7 bonus</b><div class="muted" style="font-size:15px;margin-top:8px">A secret level. Coming soon!</div></div>` : '');
   render(`
   <div class="hero">
     <div class="sqwrap" data-act="tap" aria-label="Squishy">${squishy()}</div>
     <div><h1>Super Squishy Vocab</h1><div class="say" id="bub">${esc(S.placed ? pick(LINES.hi) : "Hi! I'm Squishy. Let's find out how many words you already know!")}</div>
-    <p class="muted" style="margin:10px 0 0;font-size:16px">Squishy has eaten ${mastered()} word${mastered() === 1 ? '' : 's'} and is ${GN[S.grade]} right now.</p></div>
+    <p class="muted" style="margin:10px 0 0;font-size:16px">Squishy has eaten ${jarCount()} word${jarCount() === 1 ? '' : 's'} so far and is ${GN[S.grade]} right now.</p></div>
   </div>
   <div class="stats">
     <div class="stat" data-act="points" style="cursor:pointer"><b>${S.sp}</b><span>Squish Points &#9432;</span></div>
     <div class="stat"><b>${S.streak}</b><span>day streak</span></div>
-    <div class="stat" data-act="jar" style="cursor:pointer"><b>${jarCount()}</b><span>words in the jar</span></div>
+    <div class="stat" data-act="jar" style="cursor:pointer"><b>${jarCount()}</b><span>words you know (word jar)</span></div>
   </div>
   <button class="card albumcard" data-act="album"><div class="mini3">${(() => { const mine = SQUISHIES.filter(q => (S.squish || {})[q.id]); const show = mine.slice(-3); while (show.length < 3) show.unshift(null); return show.map(q => q ? `<span>${sqSvg(q)}</span>` : `<span class="locked">${sqSvg(SQUISHIES[0])}</span>`).join(''); })()}</div>
     <div style="flex:1;text-align:left"><h2 style="margin:0">My squishies</h2><span class="muted">${owned()} of 100 collected · win one each time you reach your daily goal</span></div><span class="btn small">Open album</span></button>
@@ -516,6 +529,7 @@ function home() {
     <p class="muted" style="font-size:15px;margin:14px 0 0">After that comes daily training: 5, 15, 30 or 45 minutes, you choose. Each grade has 7 levels of 30 words, with a short test at the end of each level.</p></div>`}
   <h2 style="margin-top:22px">Your journey</h2>
   <div class="grades">${grades}</div>
+  ${S.placed ? `<p class="muted" style="font-size:14px;margin:10px 2px 0"><span class="pip on" style="--gc:var(--g);display:inline-grid;width:22px;height:22px;font-size:11px;vertical-align:middle">&#10003;</span> passed a level test &nbsp; <span class="pip skip" style="--gc:var(--g);display:inline-grid;width:22px;height:22px;font-size:12px;vertical-align:middle">&#8631;</span> tested out in the placement test (its words still come back in level tests)</p>` : ''}
   <div class="foot"><button class="linkish" data-act="parent">For grown-ups</button></div>`, {
     tap() { react('good'); const b = document.getElementById('bub'); if (b) { b.textContent = pick(LINES.tap); talk(b.textContent); } },
     goal(el) { S.goalMin = +el.dataset.m; save(); home(); },
@@ -607,7 +621,7 @@ function howHtml() {
 function shell(ctx, body) {
   let prog = '';
   if (ctx.mode === 'train') { const T = ctx.T; const got = S.daySp - T.start; const mins = Math.max(0, Math.ceil((T.goal - got) / 10)); prog = `<div class="prog"><span>${S.goalMin}-min training</span><div class="bar"><i style="width:${clamp(got / T.goal * 100, 0, 100)}%"></i></div><span>${Math.max(0, got)} / ${T.goal} pts · about ${mins} min left</span></div>`; }
-  if (ctx.mode === 'place') { const P = ctx.P; const left = Math.max(0, 30 - Math.floor((Date.now() - P.t0) / 60000)); prog = `<div class="prog"><span>Placement test · word ${P.n}</span><div class="bar"><i style="width:${Math.min(100, P.n)}%"></i></div><span>${left} min left</span></div>`; }
+  if (ctx.mode === 'place') { const P = ctx.P, mins = (Date.now() - P.t0) / 60000, pct = Math.min(100, Math.max(P.n, mins / 30 * 100)), left = Math.max(1, Math.ceil(Math.min(30 - mins, (100 - P.n) * Math.max(.2, mins / Math.max(1, P.n))))); prog = `<div class="prog"><span>Placement test · word ${P.n}</span><div class="bar"><i style="width:${pct}%"></i></div><span>${pct >= 99 ? 'almost done' : 'about ' + left + ' min left'}</span></div>`; }
   if (ctx.mode === 'review') prog = '<div class="prog"><span>Reviewing the words you missed</span></div>';
   if (ctx.mode === 'test') { const X = ctx.X; prog = `<div class="prog"><span>${esc(X.title)}</span><div class="bar"><i style="width:${X.i / X.list.length * 100}%"></i></div><span>${X.i} of ${X.list.length}</span></div>`; }
   const strip = ctx.mode === 'train' ? `<div class="pstrip"><div class="pill">&#9733; <b id="ptotal">${S.sp}</b> Squish Points</div><div class="pill" id="psess">${sgn((EV || []).reduce((a, e) => a + e.n, 0))} this session</div>
@@ -661,7 +675,7 @@ function askType(w, ctx, cb, kind) {
     sub() { if (locked) return; const inp = document.getElementById('ans'), m = document.getElementById('msg'); const a = norm(inp.value);
       if (!a) { m.className = 'msg no'; m.textContent = 'Type an answer first'; m.dataset.err = 1; return; }
       if (a === w.w) { locked = true; inp.classList.add('right'); m.className = 'msg ok'; m.textContent = pick(LINES.good); score(ctx, true, 3, false, kind === 'gap' ? 'Filled the gap' : 'Spelled it right'); setTimeout(() => cb(true), 900); return; }
-      if (tries === 0 && lev(a, w.w) === 1) { tries++; m.className = 'msg ok'; m.textContent = 'So close! One letter is off. Try once more.'; inp.focus(); return; }
+      if (tries === 0 && lev(a, w.w) === 1) { tries++; m.className = 'msg warn'; m.textContent = 'So close! One letter is off. Fix it and press Submit again.'; inp.classList.remove('shake'); void inp.offsetWidth; inp.classList.add('shake', 'close'); inp.focus(); return; }
       locked = true; inp.classList.add('wrong'); m.className = 'msg no'; m.textContent = ctx.mode !== 'test' ? 'Not yet. The word is "' + w.w + '".' : 'Not quite.'; score(ctx, false, -1, false, kind === 'gap' ? 'Gap not filled' : 'Spelling not right yet'); setTimeout(() => cb(false, false, {typed: a}), 1300); },
     idk() { if (locked) return; locked = true; react('miss'); noted(w); cb(false, true); }
   }));
@@ -790,13 +804,17 @@ function finishPlace(P) {
     else { s.box = 1; s.due = today(); s.wrong++; }
   }
   S.map = P.stats; S.placed = true; S.level = level; setRung(level);
-  for (let r = 1; r < level; r++) S.passed[r] = true;
-  for (const g of [4, 5, 6]) if ((g - 4) * LV + LV < level) S.gradePassed[g] = true;
+  for (let r = 1; r < level; r++) S.passed[r] = 'place';
+  for (const g of [4, 5, 6]) if ((g - 4) * LV + LV < level) S.gradePassed[g] = 'place';
+  S.placeSum = {}; for (const [w, ok, know] of P.results) { const g = BYW[w].g, t = S.placeSum[g] || (S.placeSum[g] = {tried: 0, knew: 0}); t.tried++; if (ok && know !== 'unsure') t.knew++; }
+  bumpStreak();
   const known = P.results.filter(r => r[1] && r[2] !== 'unsure').length, unsure = P.results.filter(r => r[1] && r[2] === 'unsure').length; pts(50, 'Placement test finished', true); setTimeout(() => award('Welcome gift for finishing the placement test'), 900);
   const [g, l] = gd(level);
   render(`<div class="card" style="text-align:center"><div class="sqwrap" style="margin:0 auto" data-act="tap">${squishy('good')}</div>
   <h1>You start at grade ${g}, level ${l}!</h1><p style="font-size:20px">You tried ${P.results.length} words and already knew <b>${known}</b>. They went straight into your word jar.${unsure ? ` ${unsure} more you weren't sure about will come back for a quick check tomorrow.` : ''}</p>
-  <p class="muted">Squishy turned ${GN[S.grade]} to match your level. Words you missed from earlier levels come first, so nothing gets skipped.</p>
+  <table style="max-width:420px;margin:6px auto 14px;text-align:left"><tr><td class="muted">Grade</td><td class="n muted">Words tried</td><td class="n muted">Knew</td></tr>${[4, 5, 6].map(gg => { const t = S.placeSum[gg] || {tried: 0, knew: 0}; return `<tr><td>Grade ${gg}</td><td class="n">${t.tried}</td><td class="n">${t.knew}</td></tr>`; }).join('')}</table>
+  <p class="muted">Levels below your start are marked as <b>tested out</b>. Their words still come back in level tests, so nothing gets skipped for good.</p>
+  <p class="muted">Squishy turned ${GN[S.grade]} to match your level. Day 1 of your streak starts today!</p>
   <button class="btn" data-act="home">Let's go</button></div>`, { home, tap() { react('good'); } });
 }
 
