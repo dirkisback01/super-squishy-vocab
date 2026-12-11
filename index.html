@@ -110,6 +110,13 @@ h2{font-size:24px;margin:0 0 10px;font-weight:600}
 .knows .btn{min-height:72px;padding:8px}
 .pop{position:fixed;left:50%;top:38%;transform:translate(-50%,0);font-size:34px;font-weight:700;pointer-events:none;animation:up 1.1s ease-out forwards;z-index:9;text-shadow:0 2px 0 var(--card)}
 .pop.plus{color:var(--good)}.pop.minus{color:var(--bad)}
+.fix{background:var(--bg);border-radius:18px;padding:10px 14px;margin:8px 0}.fix p{margin:4px 0;font-size:18px}.fix .no{color:var(--bad)}.fix .ok{color:var(--good)}
+.kbox{border:2px solid var(--line);border-radius:20px;padding:12px 16px;margin:12px 0}
+.kara{font-size:clamp(21px,3vw,25px);line-height:1.7;margin:10px 0 2px}
+.kara span{border-radius:6px;padding:1px 2px;transition:background .15s,color .15s}
+.kara span.tw{font-weight:700;color:var(--gd);text-decoration:underline;text-decoration-color:var(--g);text-decoration-thickness:3px}
+.kara span.on{background:var(--g);color:#1d1830;box-shadow:0 3px 0 var(--gd)}
+.kara span.done{color:var(--soft)}.kara span.done.tw{color:var(--gd)}
 @keyframes sbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 @keyframes swob{0%,100%{transform:scale(1,1)}50%{transform:scale(1.08,.92)}}
 @keyframes stilt{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
@@ -207,6 +214,7 @@ const app = document.getElementById('app');
 function render(html, handlers) { H = handlers || {}; app.innerHTML = html; window.scrollTo(0, 0); const f = app.querySelector('[autofocus]'); if (f) try { f.focus({preventScroll: true}); } catch (e) {} }
 document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && el.tagName !== 'FORM' && H[el.dataset.act]) H[el.dataset.act](el, e); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target; if (H[f.dataset.act]) H[f.dataset.act](f, e); });
+document.addEventListener('change', e => { const el = e.target.closest('[data-chg]'); if (el && H[el.dataset.chg]) H[el.dataset.chg](el, e); });
 document.addEventListener('input', e => { const m = document.getElementById('msg'); if (m && m.dataset.err) { m.textContent = ''; delete m.dataset.err; } });
 
 function squishy(cls) {
@@ -257,11 +265,11 @@ const VOICES = {squishy: {name: 'Squishy (squeaky)', word: [1.45, .85], line: [1
 function say(text, kind) {
   try { const ss = window.speechSynthesis; ss.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US';
     const vp = (VOICES[S.voice] || VOICES.squishy)[kind === 'line' ? 'line' : 'word']; u.pitch = vp[0]; u.rate = vp[1];
-    const v = ss.getVoices().find(v => v.lang === 'en-US' && /samantha|google|ava|allison/i.test(v.name)) || ss.getVoices().find(v => v.lang === 'en-US'); if (v) u.voice = v; ss.speak(u); } catch (e) {}
+    const v = ss.getVoices().find(v => v.lang === 'en-US' && /samantha|google|ava|allison/i.test(v.name)) || ss.getVoices().find(v => v.lang === 'en-US'); if (S.lineVoice && kind === 'line') { const lv = ss.getVoices().find(x => x.name === S.lineVoice); if (lv) { u.voice = lv; u.pitch = 1; } } else if (v) u.voice = v; ss.speak(u); return u; } catch (e) { return null; }
 }
 const talk = text => { if (S.talk !== false) say(text, 'line'); };
 const sayWord = w => say(`${w.w}. ... ${w.ex}`);
-try { speechSynthesis.getVoices(); } catch (e) {}
+try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch (e) {}
 const R = {};
 // ---------- collectible squishies ----------
 const SQ_THEMES = {
@@ -546,22 +554,30 @@ function parentView(confirmReset) {
   <p class="muted" style="font-size:15px">A session ends when she earns this many points. Careful work gets there in about the chosen time; guessing loses points and makes it longer.</p></div>
   <div class="card"><h2>Progress</h2><table>
   <tr><td>Placement level</td><td class="n">${S.placed ? 'Grade ' + gd(S.level)[0] + ', level ' + gd(S.level)[1] + ' of 7' : 'Not done yet'}</td></tr>
-  <tr><td>Training now</td><td class="n">Grade ${gd(S.rung)[0]}, level ${gd(S.rung)[1]}</td></tr><tr><td>Levels passed</td><td class="n">${Object.keys(S.passed).length} of ${RUNGS}</td></tr><tr><td>New words per session right now</td><td class="n">${newCap()} (last 20 answers: ${Math.round(recentAcc() * 100)}% right)</td></tr>
+  <tr><td>Training now</td><td class="n">Grade ${gd(S.rung)[0]}, level ${gd(S.rung)[1]}</td></tr><tr><td>Levels passed</td><td class="n">${Object.keys(S.passed).length} of ${RUNGS}</td></tr><tr><td>New words per session right now</td><td class="n">${newCap()} (last 20 answers: ${Math.round(recentAcc() * 100)}% right${retRate() !== null ? ', memory checks ' + Math.round(retRate() * 100) + '%' : ''})</td></tr>
   <tr><td>Words seen</td><td class="n">${vals.length}</td></tr><tr><td>Words in the jar (box 4+)</td><td class="n">${jarCount()}</td></tr>
   <tr><td>Words mastered</td><td class="n">${mastered()}</td></tr><tr><td>Accuracy</td><td class="n">${right + wrong ? Math.round(right / (right + wrong) * 100) + '%' : '-'}</td></tr>
   <tr><td>Said "I don't know" or "No"</td><td class="n">${S.idk}</td></tr>
+  <tr><td>Said "Yes, I know it" but got it wrong</td><td class="n">${S.over || 0}</td></tr>
+  <tr><td>Learned words she forgot later</td><td class="n">${S.forgot || 0}</td></tr>
+  <tr><td>Remembered a word at a later memory check, after Squishy explained it</td><td class="n">${S.ret && S.ret.n ? S.ret.kept + ' of ' + S.ret.n + ' (' + Math.round(S.ret.kept / S.ret.n * 100) + '%)' : '-'}</td></tr>
+  <tr><td>"Sticky" words (forgot again after the explanation)</td><td class="n">${Object.values(S.words).filter(x => x.sticky).length}</td></tr>
   <tr><td>Possible guesses (wrong in under 2 s)</td><td class="n">${S.guesses}</td></tr><tr><td>Sessions</td><td class="n">${S.sessions}</td></tr></table>
   ${Object.keys(S.map).length ? `<h2 style="margin-top:18px">Knowledge map from the placement test</h2>
   <p class="muted" style="font-size:15px;margin:0 0 8px">Share of words known at each level (L1 to L7). Numbers in brackets: words tried. "Not sure" counts as half. Green 60% or more, yellow 30 to 60%, red under 30%.</p>
   <table><tr><td></td>${[1, 2, 3, 4, 5, 6, 7].map(d => `<td class="n muted">L${d}</td>`).join('')}</tr>${[4, 5, 6].map(g => `<tr><td>Grade ${g}</td>${[1, 2, 3, 4, 5, 6, 7].map(d => { const c = S.map[(g - 4) * LV + d]; if (!c) return '<td class="n muted">-</td>'; const r = c.ok / c.n; return `<td class="n"><span style="display:inline-block;min-width:40px;text-align:center;border-radius:10px;padding:2px 4px;font-size:14px;background:${r >= .6 ? 'var(--goodbg)' : r >= .3 ? 'light-dark(#fff3c4,#4a3d12)' : 'var(--badbg)'}">${Math.round(r * 100)}% <small class="muted">(${c.n})</small></span></td>`; }).join('')}</tr>`).join('')}</table>` : ''}
   <h2 style="margin-top:18px">Points, last 7 days</h2><div class="days">${days.map(d => `<div style="height:${Math.max(3, (S.log[d] || 0) / mx * 100)}%" title="${S.log[d] || 0}"></div>`).join('')}</div>
   <div class="dl">${days.map(d => `<span>${d.slice(8)}</span>`).join('')}</div>
+  ${(() => { const ov = Object.entries(S.words).filter(([, x]) => x.over || x.forgot).sort((a, b) => ((b[1].over || 0) + (b[1].forgot || 0)) - ((a[1].over || 0) + (a[1].forgot || 0))).slice(0, 8);
+    return ov.length ? `<h2 style="margin-top:18px">Thought she knew it</h2><p class="muted" style="font-size:15px;margin:0 0 6px">Words she said she knew but missed, or had learned and then forgot. Good ones to talk about together.</p><table>${ov.map(([k, x]) => `<tr><td>${esc(k)}</td><td class="n">${x.over ? x.over + '× said "yes" but missed' : ''}${x.over && x.forgot ? ', ' : ''}${x.forgot ? x.forgot + '× forgot' : ''}</td></tr>`).join('')}</table>` : ''; })()}
   ${hard.length ? `<h2 style="margin-top:18px">Hardest words</h2><table>${hard.map(([w, s]) => `<tr><td>${esc(w)}</td><td class="n">${s.wrong} missed, ${s.idk || 0} didn't know, ${s.right} right</td></tr>`).join('')}</table>` : ''}</div>
   <div class="card"><h2>Backup and restore</h2><p class="muted" style="font-size:15px">Progress is saved in this browser. Copy the backup text into a note now and then. To restore, paste it below.</p>
   <textarea id="bk" readonly>${esc(JSON.stringify(S))}</textarea><div class="row" style="margin:8px 0 16px"><button class="btn small" data-act="copy">Copy backup</button><span id="cm" class="muted"></span></div>
   <textarea id="rs" placeholder="Paste a backup here"></textarea><div class="row" style="margin-top:8px"><button class="btn small ghost" data-act="restore">Restore from backup</button><span id="rm" class="muted"></span></div></div>
   <div class="card"><h2>Sounds and squishies</h2><div class="row"><button class="btn small ghost" data-act="farts">Fart sound every 100 points: ${S.farts === false ? 'off' : 'on'}</button><button class="btn small ghost" data-act="toot">Test the toot</button></div>
   <h2 style="margin-top:16px">Squishy's voice</h2><div class="seg">${Object.entries(VOICES).map(([k, v]) => `<button data-act="voice" data-v="${k}" aria-pressed="${(S.voice || 'squishy') === k}">${v.name}</button>`).join('')}</div>
+  <label style="display:block;margin-top:12px;font-size:16px">Voice for Squishy's jokes (any voice installed on this iPad):<br>
+  <select data-chg="linev" style="min-height:44px;margin-top:6px;border-radius:12px;padding:6px 10px;max-width:100%">${(() => { let vs = []; try { vs = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); } catch (e) {} return `<option value="">Squishy voice (pitched ${VOICES[S.voice || 'squishy'].name})</option>` + vs.map(v => `<option value="${esc(v.name)}" ${S.lineVoice === v.name ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join(''); })()}</select></label>
   <div class="row" style="margin-top:10px"><button class="btn small ghost" data-act="talk">Squishy says his lines out loud: ${S.talk === false ? 'off' : 'on'}</button><button class="btn small ghost" data-act="tryv">Hear the voice</button></div>
   <p class="muted" style="font-size:14px">Vocabulary words are read a little slower and clearer than Squishy's jokes, so spelling still works. The voice uses the iPad's own speech, so it sounds slightly different on each device.</p>
   <p class="muted" style="font-size:15px">Squishies collected: ${owned()} of 100. Player code for trading: ${myPid()}.</p></div>
@@ -572,7 +588,7 @@ function parentView(confirmReset) {
     copy() { const t = document.getElementById('bk').value; const m = document.getElementById('cm'); try { navigator.clipboard.writeText(t).then(() => m.textContent = 'Copied', () => { m.textContent = 'Select the text and copy it'; }); } catch (e) { m.textContent = 'Select the text and copy it'; } },
     restore() { const m = document.getElementById('rm'); try { const s = JSON.parse(document.getElementById('rs').value); if (!s || !s.v || !s.words) throw 0; S = Object.assign(fresh(), s); save(); m.textContent = 'Restored'; setTimeout(home, 600); } catch (e) { m.textContent = 'That backup text is not valid'; } },
     day() { S.offset++; save(); parentView(); },
-    farts() { S.farts = S.farts === false; save(); parentView(); }, voice(el) { S.voice = el.dataset.v; save(); parentView(); say("Hi! I'm Squishy. Reluctant. Maya was reluctant to jump into the cold pool.", 'line'); }, talk() { S.talk = S.talk === false; save(); parentView(); }, tryv() { say("Hi! I'm Squishy, and I eat words for breakfast!", 'line'); setTimeout(() => say('Reluctant. ... Maya was reluctant to jump into the cold pool.', 'word'), 2600); }, toot() { const f = S.farts; S.farts = true; fart(); S.farts = f; }, win() { award('Test squishy from the grown-ups page'); },
+    farts() { S.farts = S.farts === false; save(); parentView(); }, voice(el) { S.voice = el.dataset.v; save(); parentView(); say("Hi! I'm Squishy. Reluctant. Maya was reluctant to jump into the cold pool.", 'line'); }, talk() { S.talk = S.talk === false; save(); parentView(); }, linev(el) { S.lineVoice = el.value; save(); say("Hi! I'm Squishy, and I eat words for breakfast!", 'line'); }, tryv() { say("Hi! I'm Squishy, and I eat words for breakfast!", 'line'); setTimeout(() => say('Reluctant. ... Maya was reluctant to jump into the cold pool.', 'word'), 2600); }, toot() { const f = S.farts; S.farts = true; fart(); S.farts = f; }, win() { award('Test squishy from the grown-ups page'); },
     redo() { S.words = {}; S.know = {}; S.map = {}; S.placed = false; S.level = null; S.rung = 1; S.grade = 4; S.passed = {}; S.gradePassed = {}; S.testLock = {}; S.recent = []; save(); home(); },
     reset() { if (!confirmReset) return parentView(true); S = fresh(); save(); home(); }
   });
@@ -592,6 +608,7 @@ function shell(ctx, body) {
   let prog = '';
   if (ctx.mode === 'train') { const T = ctx.T; const got = S.daySp - T.start; const mins = Math.max(0, Math.ceil((T.goal - got) / 10)); prog = `<div class="prog"><span>${S.goalMin}-min training</span><div class="bar"><i style="width:${clamp(got / T.goal * 100, 0, 100)}%"></i></div><span>${Math.max(0, got)} / ${T.goal} pts · about ${mins} min left</span></div>`; }
   if (ctx.mode === 'place') { const P = ctx.P; const left = Math.max(0, 30 - Math.floor((Date.now() - P.t0) / 60000)); prog = `<div class="prog"><span>Placement test · word ${P.n}</span><div class="bar"><i style="width:${Math.min(100, P.n)}%"></i></div><span>${left} min left</span></div>`; }
+  if (ctx.mode === 'review') prog = '<div class="prog"><span>Reviewing the words you missed</span></div>';
   if (ctx.mode === 'test') { const X = ctx.X; prog = `<div class="prog"><span>${esc(X.title)}</span><div class="bar"><i style="width:${X.i / X.list.length * 100}%"></i></div><span>${X.i} of ${X.list.length}</span></div>`; }
   const strip = ctx.mode === 'train' ? `<div class="pstrip"><div class="pill">&#9733; <b id="ptotal">${S.sp}</b> Squish Points</div><div class="pill" id="psess">${sgn((EV || []).reduce((a, e) => a + e.n, 0))} this session</div>
     <details class="how"><summary>How do points work?</summary>${howHtml()}</details></div>` : ctx.mode === 'place' ? '<p class="muted" style="font-size:14px;margin:0 0 4px">No points are won or lost in the placement test. You get +50 for finishing it.</p>' : '';
@@ -629,7 +646,7 @@ function askSentence(w, ctx, cb) {
     pick(el) { if (locked) return; locked = true; const ok = opts[+el.dataset.i] === w.ok; const fast = Date.now() - t0 < 2000;
       el.classList.add(ok ? 'right' : 'wrong');
       if (!ok && ctx.mode !== 'test') app.querySelectorAll('.opt').forEach(b => { if (opts[+b.dataset.i] === w.ok) b.classList.add('right'); });
-      score(ctx, ok, ok ? 2 : (fast ? -3 : -1), !ok && fast, ok ? 'Right sentence' : fast ? 'Too fast. Was that a guess?' : 'Wrong sentence'); setTimeout(() => cb(ok), ok ? 800 : 1300); },
+      score(ctx, ok, ok ? 2 : (fast ? -3 : -1), !ok && fast, ok ? 'Right sentence' : fast ? 'Too fast. Was that a guess?' : 'Wrong sentence'); const chosen = opts[+el.dataset.i]; setTimeout(() => cb(ok, false, {chosen}), ok ? 800 : 1300); },
     idk() { if (locked) return; locked = true; react('miss'); noted(w); cb(false, true); }
   }));
 }
@@ -645,38 +662,71 @@ function askType(w, ctx, cb, kind) {
       if (!a) { m.className = 'msg no'; m.textContent = 'Type an answer first'; m.dataset.err = 1; return; }
       if (a === w.w) { locked = true; inp.classList.add('right'); m.className = 'msg ok'; m.textContent = pick(LINES.good); score(ctx, true, 3, false, kind === 'gap' ? 'Filled the gap' : 'Spelled it right'); setTimeout(() => cb(true), 900); return; }
       if (tries === 0 && lev(a, w.w) === 1) { tries++; m.className = 'msg ok'; m.textContent = 'So close! One letter is off. Try once more.'; inp.focus(); return; }
-      locked = true; inp.classList.add('wrong'); m.className = 'msg no'; m.textContent = ctx.mode !== 'test' ? 'Not yet. The word is "' + w.w + '".' : 'Not quite.'; score(ctx, false, -1, false, kind === 'gap' ? 'Gap not filled' : 'Spelling not right yet'); setTimeout(() => cb(false), 1300); },
+      locked = true; inp.classList.add('wrong'); m.className = 'msg no'; m.textContent = ctx.mode !== 'test' ? 'Not yet. The word is "' + w.w + '".' : 'Not quite.'; score(ctx, false, -1, false, kind === 'gap' ? 'Gap not filled' : 'Spelling not right yet'); setTimeout(() => cb(false, false, {typed: a}), 1300); },
     idk() { if (locked) return; locked = true; react('miss'); noted(w); cb(false, true); }
   }));
 }
-function feedback(w, step, ctx, next) {
-  const s = ws(w.w);
-  const parts = [['What it means', w.m], ['Word parts', w.root], ['Memory hook', w.hook], ['Example', w.ex]].filter(p => p[1]);
-  const p = parts[s.miss % parts.length]; s.miss++; save();
-  const main = step === 'sentence'
-    ? `<p style="font-size:20px"><b>The right sentence:</b> ${esc(w.ok)}</p><p class="muted" style="font-size:18px">${esc(w.why)}</p>`
-    : `<p style="font-size:20px">The word is <span class="hl" style="font-size:26px">${esc(w.w)}</span></p><p style="letter-spacing:6px;font-size:22px;font-weight:600">${esc(w.w.toUpperCase().split('').join(' '))}</p>`;
-  render(shell(Object.assign({}, ctx, {line: pick(LINES.miss)}), `<h2>Not yet. Here's a clue</h2>${main}
-  <div class="hook"><b>${esc(p[0])}:</b> ${esc(p[1])}</div>
-  <div class="row between"><button class="btn ghost small" data-act="hear">${speakerIcon(22)} Hear it</button><button class="btn" data-act="next">Keep going</button></div>`),
-  base(ctx, { hear() { sayWord(w); }, next() { next(); } }));
-  react('miss');
+function passageOf(w) {
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const parts = [w.ex, w.ok, cap(w.gap.replace('____', w.w))];
+  return parts.filter((p, k) => parts.indexOf(p) === k).join(' ');
+}
+let KTIMER = null;
+function karaoke(w, speak) {
+  const box = document.getElementById('kara'); if (!box) return;
+  const spans = Array.from(box.querySelectorAll('span[data-c]')); if (!spans.length) return;
+  clearTimeout(KTIMER); spans.forEach(x => x.classList.remove('on', 'done'));
+  let k = 0, synced = false;
+  const show = n => { spans.forEach((x, m) => { x.classList.toggle('on', m === n); x.classList.toggle('done', m < n); }); };
+  const tick = () => { if (synced || !document.body.contains(box)) return; show(k); k++; if (k < spans.length) KTIMER = setTimeout(tick, 260 + spans.at(k - 1).textContent.length * 55); else KTIMER = setTimeout(() => show(spans.length), 600); };
+  if (speak) {
+    const u = say(box.dataset.text, 'word');
+    if (u) { u.onboundary = e => { if (e.name && e.name !== 'word') return; synced = true; clearTimeout(KTIMER); let n = 0; spans.forEach((x, m) => { if (+x.dataset.c <= e.charIndex) n = m; }); show(n); }; u.onend = () => { if (synced) show(spans.length); }; }
+  }
+  tick();
+}
+function explain(w, info, ctx, next) {
+  const s = ws(w.w); const clues = [['Word parts', w.root], ['Memory hook', w.hook], ['Opposite', w.opp]].filter(p => p[1]);
+  const clue = clues.length ? clues[(s.miss || 0) % clues.length] : null; s.miss = (s.miss || 0) + 1; s.recheck = true; s.explained = (s.explained || 0) + 1; save();
+  const text = passageOf(w), stem = w.w.slice(0, Math.max(4, w.w.length - 3)).toLowerCase();
+  let pos = 0; const kara = text.split(/(\s+)/).map(t => { const c = pos; pos += t.length; if (!t.trim()) return t; return `<span data-c="${c}" class="${t.toLowerCase().includes(stem) ? 'tw' : ''}">${esc(t)}</span>`; }).join('');
+  let fix = '';
+  if (info.chosen) fix = `<div class="fix"><p class="no">&#10007; You picked: ${esc(info.chosen)}</p><p class="ok">&#10003; Right: ${esc(w.ok)}</p><p class="muted">${esc(w.why)}</p></div>`;
+  else if (info.typed) fix = `<div class="fix"><p class="no">&#10007; You wrote: ${esc(info.typed)}</p><p class="ok">&#10003; The word is: <b style="letter-spacing:3px">${esc(w.w)}</b></p></div>`;
+  const head = info.review ? 'Let\'s learn this one' : info.idk ? 'No problem! Here\'s how to use it' : 'Not quite. Here\'s how it works';
+  render(shell(Object.assign({}, ctx, {line: info.idk ? pick(LINES.learn) : pick(LINES.miss)}), `<h2>${head}</h2>
+    <div class="row between" style="margin-bottom:6px"><div><div class="word">${esc(w.w)}</div><div class="pos">${esc(w.pos)}</div></div>
+    <button class="speak" style="width:72px;height:72px;margin:0" data-act="hear" aria-label="Hear the word">${speakerIcon(34)}</button></div>
+    <p style="font-size:21px;margin:8px 0"><b>Means:</b> ${esc(w.m)}</p>${fix}
+    <div class="kbox"><div class="row between"><b>Read it in action</b><button class="btn ghost small" data-act="read">${speakerIcon(20)} Read it to me</button></div>
+    <p class="kara" id="kara" data-text="${esc(text)}">${kara}</p></div>
+    ${clue ? `<div class="hook"><b>${esc(clue[0])}:</b> ${esc(clue[1])}</div>` : ''}
+    <button class="btn wide" data-act="next" style="margin-top:6px">${ctx.mode === 'place' ? 'Next word' : 'Got it, keep going'}</button>`),
+  base(ctx, { hear() { sayWord(w); }, read() { karaoke(w, true); }, next() { clearTimeout(KTIMER); try { speechSynthesis.cancel(); } catch (e) {} next(); } }));
+  setTimeout(() => karaoke(w, false), 500);
 }
 function runWord(w, steps, ctx, done) {
   let i = 0, all = true, know = '';
-  const fin = ok => done(ok, know);
-  const learn = () => showCard(w, Object.assign({}, ctx, {learnLine: pick(LINES.learn)}), () => fin(false), ctx.mode === 'place' ? 'Next word' : 'Got it');
+  const fin = ok => { if (!ok && know === 'yes') { const s = ws(w.w); s.over = (s.over || 0) + 1; S.over = (S.over || 0) + 1; save(); } done(ok, know); };
+  const learn = () => explain(w, {idk: true}, ctx, () => fin(false));
   const step = () => {
     if (i >= steps.length) { if (ctx.mode === 'train' && all) pts(2, 'Perfect word bonus'); return fin(all); }
     const st = steps[i++];
     if (st === 'card') return showCard(w, ctx, step);
     if (st === 'know') return askKnow(w, ctx, v => { know = v; if (v === 'no') { all = false; noted(w); if (ctx.mode === 'test') return fin(false); return learn(); } step(); });
-    const go = (ok, idk) => { if (!ok) { all = false; if (ctx.mode === 'test') return fin(false); if (ctx.mode === 'place') return idk ? learn() : fin(false); return feedback(w, st, ctx, step); } step(); };
+    const go = (ok, idk, extra) => { if (!ok) { all = false; if (ctx.mode === 'test') return fin(false); const info = Object.assign({step: st, idk}, extra || {}); if (ctx.mode === 'place') return explain(w, info, ctx, () => fin(false)); return explain(w, info, ctx, step); } step(); };
     if (st === 'sentence') askSentence(w, ctx, go); else askType(w, ctx, go, st);
   };
   step();
 }
 
+function memCheck(word, ok) {
+  const s = ws(word); if (!s.recheck) return; s.recheck = false;
+  S.ret = S.ret || {n: 0, kept: 0}; S.ret.n++;
+  if (ok) { S.ret.kept++; s.kept = (s.kept || 0) + 1; } else { s.sticky = (s.sticky || 0) + 1; }
+  S.retLog = (S.retLog || []).concat([{d: today(), w: word, ok}]).slice(-300); save();
+}
+const retRate = () => (S.ret && S.ret.n >= 5) ? S.ret.kept / S.ret.n : null;
 // ---------- placement test: an eye test that zooms in ----------
 function pickAt(rung, used) {
   for (let off = 0; off < RUNGS; off++) for (const r of [rung - off, rung + off]) {
@@ -694,6 +744,13 @@ function nextPlace(P) {
   const mins = (Date.now() - P.t0) / 60000;
   if (P.n >= 100 || mins >= 30) return finishPlace(P);
   if (!P.brk && mins >= 15) { P.brk = true; return breakScreen(P); }
+  P.rq = P.rq || [];
+  const due = P.rq.findIndex(q => P.n >= q.at);
+  if (due >= 0) {
+    const q = P.rq.splice(due, 1)[0], qw = BYW[q.w];
+    const qctx = {mode: 'place', P, line: 'Memory check! Remember this one?', stop() { P.n >= 15 ? finishPlace(P) : home(); }};
+    return askSentence(qw, qctx, ok => { memCheck(q.w, ok); if (ok) { P.kept = (P.kept || 0) + 1; } nextPlace(P); });
+  }
   let rung = P.rung;
   if (P.phase === 'map') { const r = Math.random(), L = P.level; rung = clamp(r < .4 ? L : r < .7 ? L - 1 - Math.floor(Math.random() * 3) : L + 1 + Math.floor(Math.random() * 3), 1, RUNGS); }
   const w = pickAt(rung, P.used); if (!w) return finishPlace(P);
@@ -701,6 +758,7 @@ function nextPlace(P) {
   const ctx = {mode: 'place', P, stop() { P.n >= 15 ? finishPlace(P) : home(); }};
   runWord(w, ['know', 'sentence', 'spell'], ctx, (ok, know) => {
     P.results.push([w.w, ok, know]);
+    if (!ok && ws(w.w).recheck) (P.rq = P.rq || []).push({w: w.w, at: P.n + 4 + Math.floor(Math.random() * 8)});
     const r = rungOf(w), st = P.stats[r] || (P.stats[r] = {n: 0, ok: 0, unsure: 0});
     st.n++; if (ok) st.ok += know === 'unsure' ? .5 : 1; if (know === 'unsure') st.unsure++;
     if (P.phase === 'zoom') {
@@ -744,7 +802,7 @@ function finishPlace(P) {
 
 // ---------- training: adapts to how she is doing ----------
 const recentAcc = () => { const r = S.recent || []; return r.length < 6 ? .8 : r.filter(Boolean).length / r.length; };
-const newCap = () => { const a = recentAcc(); return a < .6 ? 3 : a < .8 ? 6 : 10; };
+const newCap = () => { const a = recentAcc(), r = retRate(); let c = a < .6 ? 3 : a < .8 ? 6 : 10; if (r !== null) c = Math.min(c, r < .5 ? 3 : r < .7 ? 6 : 10); return c; };
 function newWord(T) {
   if (T.newCount >= T.cap) return null;
   const c = rungWords(S.rung).filter(w => !S.words[w.w]); return c.length ? pick(c).w : null;
@@ -766,31 +824,33 @@ function nextTrain(T) {
   rollDay();
   if (S.daySp - T.start >= T.goal || Date.now() - T.t0 > T.limit) return trainDone(T, 'goal');
   let w = null, fresh_ = false;
-  if (T.again.length && T.done - T.again[0].at >= 3) w = T.again.shift().w;
+  const ai = T.again.findIndex(a => T.done >= a.at); if (ai >= 0) w = T.again.splice(ai, 1)[0].w;
   if (!w) w = T.queue.shift();
   if (!w) { w = newWord(T); if (w) { fresh_ = true; T.newCount++; } }
-  if (!w && T.again.length) w = T.again.shift().w;
+  if (!w && T.again.length) { T.again.sort((a, b) => a.at - b.at); w = T.again.shift().w; }
   if (!w) w = extraReview(T);
   if (!w) { const st = gateState(); return trainDone(T, st.kind !== 'level' || st.ready ? 'ready' : 'empty'); }
   T.done++; T.seen.add(w);
   const s = ws(w), boom = T.boom.has(w), needCard = !s.card && s.box < 4;
   const steps = needCard ? ['card', 'sentence', 'gap', 'spell'] : ['sentence', s.box % 2 ? 'gap' : 'spell'];
-  const line = boom ? 'Boomerang word! Remember this one?' : fresh_ ? 'New word coming up!' : rungOf(BYW[w]) < S.rung ? 'A word from an earlier level. Let\'s lock it in!' : 'Review time!';
+  const line = s.recheck ? 'Memory check! Squishy explained this one earlier.' : boom ? 'Boomerang word! Remember this one?' : fresh_ ? 'New word coming up!' : rungOf(BYW[w]) < S.rung ? 'A word from an earlier level. Let\'s lock it in!' : 'Review time!';
   const ctx = {mode: 'train', T, line, stop() { trainDone(T, 'stop'); }};
   if (needCard) s.card = true;
-  runWord(BYW[w], steps, ctx, ok => { updateBox(w, ok, boom, T); save(); nextTrain(T); });
+  const pre = !!s.recheck; T.justExplained = T.justExplained || new Set(); T.justExplained.delete(w);
+  runWord(BYW[w], steps, ctx, ok => { if (!pre && s.recheck) T.justExplained.add(w); updateBox(w, ok, boom, T); save(); nextTrain(T); });
 }
 function updateBox(w, ok, boom, T) {
-  const s = ws(w);
+  const s = ws(w); const wasCheck = s.recheck && !T.justExplained?.has(w);
+  if (wasCheck) { memCheck(w, ok); if (!ok) s.recheck = true; }
   if (ok) {
     s.right++;
     if (boom) { pts(3, 'Boomerang word remembered'); s.due = dstr(30); }
     else if (s.box >= 5) { if (!s.m) { s.m = true; T.pops++; pts(20, 'Word pop: mastered!'); } s.due = dstr(30); }
-    else { s.box = Math.max(1, s.box) + 1; T.moved++; s.due = dstr(INTERVAL[s.box]); }
+    else { s.box = Math.max(1, s.box) + 1; T.moved++; s.due = dstr(s.sticky ? Math.max(1, Math.floor(INTERVAL[s.box] / 2)) : INTERVAL[s.box]); }
   } else {
-    s.wrong++;
+    s.wrong++; if (boom || s.box >= 4) { s.forgot = (s.forgot || 0) + 1; S.forgot = (S.forgot || 0) + 1; }
     if (boom) { s.m = false; s.box = 3; s.due = dstr(3); }
-    else { s.box = 1; s.due = today(); T.again.push({w, at: T.done}); }
+    else { s.box = 1; s.due = today(); T.again.push({w, at: T.done + (3 + Math.floor(Math.random() * 5))}); }
   }
 }
 function trainDone(T, why) {
@@ -814,7 +874,7 @@ function trainDone(T, why) {
 }
 
 // ---------- gate tests: every level ends with one, earlier words come back ----------
-function weakScore(w) { const s = S.words[w.w]; if (!s) return 1.5; return 1 + (s.wrong || 0) + 1.5 * (s.idk || 0) + (s.box < 4 ? 2 : 0) - (s.m ? .8 : 0); }
+function weakScore(w) { const s = S.words[w.w]; if (!s) return 1.5; return 1 + (s.wrong || 0) + 1.5 * (s.idk || 0) + 2 * (s.sticky || 0) + (s.recheck ? 1.5 : 0) + (s.box < 4 ? 2 : 0) - (s.m ? .8 : 0); }
 function weightedPick(pool, n) {
   pool = pool.slice(); const out = [];
   while (out.length < n && pool.length) {
@@ -847,7 +907,7 @@ function nextTest(X) {
 }
 function testDone(X) {
   const r0 = S.rung, st = X.st, right = X.res.filter(r => r[1]).length, pct = right / X.res.length, pass = pct >= .8;
-  for (const [w, ok] of X.res) { const s = ws(w.w); if (ok) { s.right++; if (s.box < 4) { s.box = 4; s.due = dstr(7); } } else { s.wrong++; s.m = false; s.box = 1; s.due = today(); } }
+  for (const [w, ok] of X.res) { memCheck(w.w, ok); const s = ws(w.w); if (ok) { s.right++; if (s.box < 4) { s.box = 4; s.due = dstr(7); } } else { if (s.box >= 4 || s.m) { s.forgot = (s.forgot || 0) + 1; S.forgot = (S.forgot || 0) + 1; } s.wrong++; s.m = false; s.box = 1; s.due = today(); } }
   let head;
   if (pass && st.kind === 'level') {
     S.passed[S.rung] = true; pts(100, 'Level test passed', true); setTimeout(() => award('Level test passed!', 1), 800);
@@ -864,7 +924,8 @@ function testDone(X) {
   <h1>${esc(head)}</h1><p class="big">${Math.round(pct * 100)}%</p><p>${right} of ${X.res.length} right. ${pass ? '' : 'You need 80%. Train the missed words and try again tomorrow.'}</p>
   ${missed.length ? `<p class="muted">Words to practise: ${missed.map(w => esc(w.w)).join(', ')}</p>` : ''}
   ${old.length ? `<p class="muted" style="font-size:15px">${old.length} of those came from earlier levels. Squishy put them back into your training so they stick.</p>` : ''}
-  <button class="btn" data-act="home">Home</button></div>`, { home, tap() { react('good'); } });
+  <div class="row" style="justify-content:center">${missed.length ? '<button class="btn" data-act="rev">Learn the words I missed</button>' : ''}<button class="btn ghost" data-act="home">Home</button></div></div>`, { home, tap() { react('good'); },
+    rev() { let k = 0; const ctx = {mode: 'review', line: 'Let\'s learn these together!', stop() { home(); }}; const nx = () => k < missed.length ? explain(missed[k++], {review: true}, ctx, nx) : home(); nx(); } });
 }
 
 setGrade(); home();
