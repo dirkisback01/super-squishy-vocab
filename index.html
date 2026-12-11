@@ -116,6 +116,7 @@ h2{font-size:24px;margin:0 0 10px;font-weight:600}
 .fix{background:var(--bg);border-radius:18px;padding:10px 14px;margin:8px 0}.fix p{margin:4px 0;font-size:18px}.fix .no{color:var(--bad)}.fix .ok{color:var(--good)}
 .kbox{border:2px solid var(--line);border-radius:20px;padding:12px 16px;margin:12px 0}
 .kara{font-size:clamp(21px,3vw,25px);line-height:1.7;margin:10px 0 2px}
+.nosound{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(92vw,520px);background:#fff3c4;color:#3a2a00;border:2px solid #e0b100;border-radius:18px;padding:12px 16px;font-size:16px;z-index:60;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center}.nosound button{color:#3a2a00;font-weight:700;margin-left:auto}
 .kara span{border-radius:6px;padding:1px 2px;transition:background .15s,color .15s}
 .kara span.tw{font-weight:700;color:var(--gd);text-decoration:underline;text-decoration-color:var(--g);text-decoration-thickness:3px}
 .kara span.on{background:var(--g);color:#1d1830;box-shadow:0 3px 0 var(--gd)}
@@ -294,9 +295,22 @@ function pts(n, label, bonusOnly) {
 const speakerIcon = (sz) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="#1d1830" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="#1d1830"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>`;
 const VOICES = {squishy: {name: 'Squishy (squeaky)', word: [1.45, .85], line: [1.9, 1]}, normal: {name: 'Normal', word: [1, .85], line: [1, .95]}, giant: {name: 'Giant Squishy (deep)', word: [.6, .8], line: [.45, .85]}};
 function say(text, kind) {
-  try { const ss = window.speechSynthesis; ss.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US';
+  try { const ss = window.speechSynthesis; const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US';
     const vp = (VOICES[S.voice] || VOICES.squishy)[kind === 'line' ? 'line' : 'word']; u.pitch = vp[0]; u.rate = vp[1];
-    const v = ss.getVoices().find(v => v.lang === 'en-US' && /samantha|google|ava|allison/i.test(v.name)) || ss.getVoices().find(v => v.lang === 'en-US'); if (S.lineVoice && kind === 'line') { const lv = ss.getVoices().find(x => x.name === S.lineVoice); if (lv) { u.voice = lv; u.pitch = 1; } } else if (v) u.voice = v; ss.speak(u); return u; } catch (e) { return null; }
+    const v = ss.getVoices().find(v => v.lang === 'en-US' && /samantha|google|ava|allison/i.test(v.name)) || ss.getVoices().find(v => v.lang === 'en-US'); if (S.lineVoice && kind === 'line') { const lv = ss.getVoices().find(x => x.name === S.lineVoice); if (lv) { u.voice = lv; u.pitch = 1; } } else if (v) u.voice = v;
+    const id = ++SAYID; let started = false; try { u.addEventListener('start', () => { started = true; }); } catch (e) {}
+    const busy = ss.speaking || ss.pending; if (busy) ss.cancel(); try { ss.resume && ss.resume(); } catch (e) {}
+    if (busy) setTimeout(() => { if (id === SAYID) ss.speak(u); }, 90); else ss.speak(u);
+    setTimeout(() => { if (!started && id === SAYID) noSoundHint(); }, 2500);
+    return u; } catch (e) { noSoundHint(); return null; }
+}
+let SAYID = 0, HINTED = 0;
+function noSoundHint() {
+  if (Date.now() - HINTED < 30000) return; HINTED = Date.now();
+  const old = document.getElementById('nosound'); if (old) old.remove();
+  const d = document.createElement('div'); d.id = 'nosound'; d.className = 'nosound';
+  d.innerHTML = '<b>No sound?</b> The iPad may be on silent. Swipe down from the top-right corner and tap the bell so it is not crossed out, then turn the volume up.<button class="linkish" aria-label="Close">OK</button>';
+  d.querySelector('button').onclick = () => d.remove(); document.body.appendChild(d); setTimeout(() => d.remove(), 12000);
 }
 const talk = text => { if (S.talk !== false) say(text, 'line'); };
 const sayWord = w => say(w.ex ? `${w.w}. ... ${w.ex}` : w.w);
