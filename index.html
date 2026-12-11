@@ -96,7 +96,7 @@ h2{font-size:24px;margin:0 0 10px;font-weight:600}
 .gap{font-size:clamp(22px,3.2vw,28px);margin:8px 0 18px}
 .blank{display:inline-block;min-width:110px;border-bottom:4px solid var(--g);text-align:center;color:var(--soft)}
 .type{display:flex;gap:10px;flex-wrap:wrap}
-.ans{flex:1 1 240px;min-height:60px;border-radius:18px;border:3px solid var(--line);background:var(--card);padding:10px 16px;font-size:24px;letter-spacing:1px}
+.ans{flex:1 1 240px;min-height:60px;border-radius:18px;border:3px solid var(--line);background:var(--card);padding:10px 16px;font-size:24px;letter-spacing:1px;min-width:0;max-width:100%;box-sizing:border-box}
 .msg{min-height:28px;font-weight:500;margin:10px 0 0}
 .msg.ok{color:var(--good)}.msg.no{color:var(--bad)}.msg.warn{color:light-dark(#c2410c,#fb923c)}
 .ans.close{border-color:light-dark(#ea580c,#fb923c)}
@@ -158,6 +158,8 @@ svg.legend{animation:shue 4s linear infinite}
 .jar{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:10px}
 .jw{background:var(--card);border-radius:20px;padding:12px 14px;box-shadow:0 3px 0 var(--line)}
 .jw b{font-size:20px}
+.lbl{display:block;font-size:16px;font-weight:600;margin:6px 0}.lbl textarea{display:block;width:100%;margin-top:4px;font-size:18px;font-weight:400}
+.chip.on{background:var(--goodbg);border-color:var(--good)}.bankicon{font-size:46px;width:104px;text-align:center;flex:0 0 auto}
 textarea{width:100%;min-height:110px;border-radius:14px;border:2px solid var(--line);background:var(--bg);padding:10px;font:14px/1.4 ui-monospace,Menlo,monospace}
 .days{display:flex;gap:6px;align-items:flex-end;height:90px}
 .days div{flex:1;background:var(--g);border-radius:8px 8px 0 0;min-height:3px}
@@ -212,6 +214,7 @@ let S = load();
   if (S.rung) S.rung = nr(S.rung); if (S.level) S.level = nr(S.level); S.rv = 2;
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
 })();
+registerMine();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 function dstr(n) { const d = new Date(Date.now() + (S.offset + n) * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 const today = () => dstr(0);
@@ -296,7 +299,7 @@ function say(text, kind) {
     const v = ss.getVoices().find(v => v.lang === 'en-US' && /samantha|google|ava|allison/i.test(v.name)) || ss.getVoices().find(v => v.lang === 'en-US'); if (S.lineVoice && kind === 'line') { const lv = ss.getVoices().find(x => x.name === S.lineVoice); if (lv) { u.voice = lv; u.pitch = 1; } } else if (v) u.voice = v; ss.speak(u); return u; } catch (e) { return null; }
 }
 const talk = text => { if (S.talk !== false) say(text, 'line'); };
-const sayWord = w => say(`${w.w}. ... ${w.ex}`);
+const sayWord = w => say(w.ex ? `${w.w}. ... ${w.ex}` : w.w);
 try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch (e) {}
 const R = {};
 // ---------- collectible squishies ----------
@@ -534,6 +537,7 @@ function home() {
   </div>
   <button class="card albumcard" data-act="album"><div class="mini3">${(() => { const mine = SQUISHIES.filter(q => (S.squish || {})[q.id]); const show = mine.slice(-3); while (show.length < 3) show.unshift(null); return show.map(q => q ? `<span>${sqSvg(q)}</span>` : `<span class="locked">${sqSvg(SQUISHIES[0])}</span>`).join(''); })()}</div>
     <div style="flex:1 1 150px;min-width:150px;text-align:left"><h2 style="margin:0">My squishies</h2><span class="muted">${owned()} of 100 collected · win one each time you reach your daily goal</span></div><span class="btn small">Open album</span></button>
+  ${S.placed ? `<button class="card albumcard" data-act="bank"><div class="bankicon" aria-hidden="true">&#128214;</div><div style="flex:1 1 150px;min-width:150px;text-align:left"><h2 style="margin:0">My word bank</h2><span class="muted">${mineList().length ? mineList().length + ' word' + (mineList().length === 1 ? '' : 's') + ' you found · practice any time' : 'Found a word you didn\'t know? Add it here'}</span></div><span class="btn small">${mineList().length ? 'Open' : 'Add a word'}</span></button>` : ''}
   ${S.placed ? `<div class="card">
     <div class="row between"><h2 style="margin:0">Grade ${cg} · Level ${cl} of ${LV}</h2><span class="muted">${ln} / ${lw} words learned</span></div>
     <div class="bar" style="margin:12px 0 4px"><i style="width:${lw ? ln / lw * 100 : 0}%"></i></div>${gateHtml(st)}
@@ -554,7 +558,7 @@ function home() {
     goal(el) { S.goalMin = +el.dataset.m; save(); home(); },
     start() { S.placed ? R.startTraining() : R.startPlacement(); },
     gate() { R.startGate(); },
-    jar() { jar(); }, parent() { parentView(); }, points() { pointsView(); }, album() { album(); }
+    jar() { jar(); }, parent() { parentView(); }, points() { pointsView(); }, album() { album(); }, bank() { myWords(); }
   });
 }
 
@@ -604,6 +608,7 @@ function parentView(confirmReset) {
   ${(() => { const ov = Object.entries(S.words).filter(([, x]) => x.over || x.forgot).sort((a, b) => ((b[1].over || 0) + (b[1].forgot || 0)) - ((a[1].over || 0) + (a[1].forgot || 0))).slice(0, 8);
     return ov.length ? `<h2 style="margin-top:18px">Thought she knew it</h2><p class="muted" style="font-size:15px;margin:0 0 6px">Words she said she knew but missed, or had learned and then forgot. Good ones to talk about together.</p><table>${ov.map(([k, x]) => `<tr><td>${esc(k)}</td><td class="n">${x.over ? x.over + '× said "yes" but missed' : ''}${x.over && x.forgot ? ', ' : ''}${x.forgot ? x.forgot + '× forgot' : ''}</td></tr>`).join('')}</table>` : ''; })()}
   ${hard.length ? `<h2 style="margin-top:18px">Hardest words</h2><table>${hard.map(([w, s]) => `<tr><td>${esc(w)}</td><td class="n">${s.wrong} missed, ${s.idk || 0} didn't know, ${s.right} right</td></tr>`).join('')}</table>` : ''}</div>
+  <div class="card"><h2>Word bank: full cards from Claude</h2>${(() => { const req = packRequest(), n = mineList().length; return `<p class="muted" style="font-size:15px">${n} word${n === 1 ? '' : 's'} in her word bank. ${req ? 'Some have only a dictionary or her own meaning. To give them full Squishy cards (sentence choices, fill-the-gap, memory hooks): copy the request, paste it into a chat with Claude, then paste Claude\'s reply below.' : 'Every word in her bank has a full card.'}</p>${req ? `<textarea id="pq" readonly rows="5">${esc(req)}</textarea><div class="row" style="margin:8px 0 14px"><button class="btn small" data-act="copyreq">Copy request for Claude</button><span id="pqm" class="muted"></span></div>` : ''}<textarea id="pk" rows="4" placeholder="Paste Claude's reply (starting with SQPACK) here"></textarea><div class="row" style="margin-top:8px"><button class="btn small ghost" data-act="pack">Add card pack</button><span id="pkm" class="muted"></span></div>`; })()}</div>
   <div class="card"><h2>Backup and restore</h2><p class="muted" style="font-size:15px">Progress is saved in this browser. Copy the backup text into a note now and then. To restore, paste it below.</p>
   <textarea id="bk" readonly>${esc(JSON.stringify(S))}</textarea><div class="row" style="margin:8px 0 16px"><button class="btn small" data-act="copy">Copy backup</button><span id="cm" class="muted"></span></div>
   <textarea id="rs" placeholder="Paste a backup here"></textarea><div class="row" style="margin-top:8px"><button class="btn small ghost" data-act="restore">Restore from backup</button><span id="rm" class="muted"></span></div></div>
@@ -619,12 +624,170 @@ function parentView(confirmReset) {
   <p class="muted" style="font-size:14px">Days pretended so far: ${S.offset}. "Redo placement" keeps points but clears word progress.</p></div>`, {
     home, goal(el) { S.goalMin = +el.dataset.m; save(); parentView(); },
     copy() { const t = document.getElementById('bk').value; const m = document.getElementById('cm'); try { navigator.clipboard.writeText(t).then(() => m.textContent = 'Copied', () => { m.textContent = 'Select the text and copy it'; }); } catch (e) { m.textContent = 'Select the text and copy it'; } },
-    restore() { const m = document.getElementById('rm'); try { const s = JSON.parse(document.getElementById('rs').value); if (!s || !s.v || !s.words) throw 0; S = Object.assign(fresh(), s); save(); m.textContent = 'Restored'; setTimeout(home, 600); } catch (e) { m.textContent = 'That backup text is not valid'; } },
+    restore() { const m = document.getElementById('rm'); try { const s = JSON.parse(document.getElementById('rs').value); if (!s || !s.v || !s.words) throw 0; S = Object.assign(fresh(), s); registerMine(); save(); m.textContent = 'Restored'; setTimeout(home, 600); } catch (e) { m.textContent = 'That backup text is not valid'; } },
     day() { S.offset++; save(); parentView(); },
+    copyreq() { const t = document.getElementById('pq').value, m = document.getElementById('pqm'); try { navigator.clipboard.writeText(t).then(() => m.textContent = 'Copied', () => { m.textContent = 'Select the text and copy it'; }); } catch (e) { m.textContent = 'Select the text and copy it'; } },
+    pack() { const m = document.getElementById('pkm'); const r = readPack(document.getElementById('pk').value); m.textContent = r.n ? `Upgraded ${r.n} word${r.n === 1 ? '' : 's'}${r.bad.length ? '; skipped ' + r.bad.join(', ') : ''}` : 'No valid card lines found. Paste the whole reply.'; if (r.n) setTimeout(parentView, 1200); },
     farts() { S.farts = S.farts === false; save(); parentView(); }, voice(el) { S.voice = el.dataset.v; save(); parentView(); say("Hi! I'm Squishy. Reluctant. Maya was reluctant to jump into the cold pool.", 'line'); }, talk() { S.talk = S.talk === false; save(); parentView(); }, linev(el) { S.lineVoice = el.value; save(); say("Hi! I'm Squishy, and I eat words for breakfast!", 'line'); }, tryv() { say("Hi! I'm Squishy, and I eat words for breakfast!", 'line'); setTimeout(() => say('Reluctant. ... Maya was reluctant to jump into the cold pool.', 'word'), 2600); }, toot() { const f = S.farts; S.farts = true; fart(); S.farts = f; }, win() { award('Test squishy from the grown-ups page'); },
     redo() { S.words = {}; S.know = {}; S.map = {}; S.placed = false; S.level = null; S.rung = 1; S.grade = 4; S.passed = {}; S.gradePassed = {}; S.testLock = {}; S.recent = []; save(); home(); },
     reset() { if (!confirmReset) return parentView(true); S = fresh(); save(); home(); }
   });
+}
+// ---------- my word bank: words she adds herself ----------
+const BANK_LABEL = {built: 'Squishy card', dict: 'Dictionary', own: 'Your own words', claude: 'Full card'};
+function autoSentences(card) {
+  if (card.ok || !card.ex || !gapFrom(card.ex, card.w)) return card;
+  const p = (card.pos || '').split(/[ ,]/)[0].toLowerCase();
+  const pool = shuffle(WORDS.filter(o => o.ok && (!p || o.pos.toLowerCase().startsWith(p)) && new RegExp('\\b' + o.w + '\\b', 'i').test(o.ok)));
+  const bad = []; for (const o of pool) { const t = o.ok.replace(new RegExp('\\b' + o.w + '\\b', 'i'), card.w); if (t !== card.ex && !bad.includes(t)) bad.push(t); if (bad.length === 3) break; }
+  if (bad.length < 3) return card;
+  return Object.assign(card, {ok: card.ex, bad, why: `"${card.w}" means ${card.m.replace(/\.$/, '')}. In the other sentences it doesn't make sense.`});
+}
+function registerMine() { S.mine = S.mine || {}; let ch = false; for (const [w, x] of Object.entries(S.mine)) if (x.card) { if (!x.card.ok && x.card.ex) { autoSentences(x.card); ch = ch || !!x.card.ok; } BYW[w] = x.card; } if (ch) try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+const isMine = w => !!(S.mine && S.mine[w]);
+const mineList = () => Object.keys(S.mine || {}).filter(w => BYW[w]);
+function baseForms(t) {
+  const c = [t];
+  if (t.endsWith('ies')) c.push(t.slice(0, -3) + 'y');
+  if (t.endsWith('ied')) c.push(t.slice(0, -3) + 'y');
+  if (t.endsWith('es')) c.push(t.slice(0, -2));
+  if (t.endsWith('s')) c.push(t.slice(0, -1));
+  if (t.endsWith('ed')) { c.push(t.slice(0, -2), t.slice(0, -1)); if (/(.)\1ed$/.test(t)) c.push(t.slice(0, -3)); }
+  if (t.endsWith('ing')) { c.push(t.slice(0, -3), t.slice(0, -3) + 'e'); if (/(.)\1ing$/.test(t)) c.push(t.slice(0, -4)); }
+  if (t.endsWith('ly')) c.push(t.slice(0, -2), t.slice(0, -2) + 'e');
+  if (t.endsWith('ily')) c.push(t.slice(0, -3) + 'y');
+  return [...new Set(c)].filter(x => x.length > 2);
+}
+const findBuilt = t => baseForms(t).find(c => BYW[c] && !BYW[c].mine) || null;
+function gapFrom(ex, word) {
+  if (!ex) return '';
+  const re = new RegExp('\\b' + word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+  return re.test(ex) ? ex.replace(re, '____') : '';
+}
+async function dictLookup(word) {
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null; const tm = setTimeout(() => ctl && ctl.abort(), 7000);
+  try {
+    const r = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(word), ctl ? {signal: ctl.signal} : {});
+    if (r.status === 404) return {missing: true};
+    if (!r.ok) return {offline: true};
+    const data = await r.json(); const opts = [];
+    for (const e of data || []) for (const m of e.meanings || []) for (const d of m.definitions || []) opts.push({pos: m.partOfSpeech || '', m: d.definition || '', ex: d.example || ''});
+    if (!opts.length) return {missing: true};
+    const best = opts.find(o => o.ex && gapFrom(o.ex, word)) || opts.find(o => o.ex) || opts[0];
+    return {pos: best.pos, m: best.m, ex: best.ex, more: opts.filter(o => o !== best).slice(0, 2)};
+  } catch (e) { return {offline: true}; } finally { clearTimeout(tm); }
+}
+function addMine(w, src, card, note) {
+  S.mine = S.mine || {};
+  S.mine[w] = {src, added: today(), note: note || '', card: card || null};
+  if (card) BYW[w] = card;
+  S.bankPts = S.bankPts && S.bankPts.d === today() ? S.bankPts : {d: today(), n: 0};
+  if (S.bankPts.n < 5) { S.bankPts.n++; pts(2, 'Added a word to your word bank'); }
+  save();
+}
+function bankStatus(w) {
+  const s = S.words[w]; if (!s || (!s.card && !s.box)) return ['New', ''];
+  if (s.m) return ['Mastered', 'on'];
+  if (s.box >= 4) return ['In the jar', 'on'];
+  return ['Learning ' + '●'.repeat(Math.max(1, s.box)) + '○'.repeat(Math.max(0, 4 - Math.max(1, s.box))), ''];
+}
+function myWords(msg, draft) {
+  registerMine(); const list = mineList().sort((a, b) => (S.mine[b].added || '').localeCompare(S.mine[a].added || '') || a.localeCompare(b));
+  const due = list.filter(w => { const s = S.words[w]; return !s || !s.box || (!s.m && s.due <= today()); }).length;
+  const form = draft ? `<div class="card"><h2>${draft.found ? 'Found it!' : 'Write it in your own words'}</h2>
+    <div class="row" style="gap:10px;margin-bottom:6px"><div class="word">${esc(draft.w)}</div>${draft.pos ? `<span class="pos">${esc(draft.pos)}</span>` : ''}</div>
+    ${draft.found ? '<p class="muted" style="font-size:15px;margin:0 0 8px">From the dictionary. You can change the meaning to make it easier.</p>' : `<p class="muted" style="font-size:15px;margin:0 0 8px">${draft.offline ? "Squishy couldn't reach the dictionary (no internet?)." : "The dictionary doesn't know this word. Check the spelling!"} You can still save it: write what you think it means.</p>`}
+    <label class="lbl">What it means<textarea id="dm" rows="3" placeholder="It means...">${esc(draft.m || '')}</textarea></label>
+    <label class="lbl">A sentence with the word (optional)<textarea id="dx" rows="2" placeholder="The sentence from your book">${esc(draft.ex || '')}</textarea></label>
+    <p id="dmsg" class="msg"></p>
+    <div class="row"><button class="btn" data-act="save">Save word</button><button class="btn ghost" data-act="cancel">Cancel</button></div></div>` : `<div class="card"><h2>Add a word</h2>
+    <p class="muted" style="font-size:15px;margin:0 0 10px">Met a word you didn't know in a book? Add it here and Squishy will help you learn it.</p>
+    <form class="type" data-act="add"><input class="ans" id="nw" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="true" enterkeyhint="go" placeholder="Type the word" aria-label="New word"><button class="btn">Add</button></form>
+    <input class="ans" id="nn" style="margin-top:10px;font-size:18px;display:block;width:100%" autocomplete="off" placeholder="Where did you find it? (optional)" aria-label="Where did you find it">
+    <p id="amsg" class="msg">${esc(msg || '')}</p></div>`;
+  render(`<div class="row between"><h1>My word bank</h1><button class="btn ghost small" data-act="home">Home</button></div>
+  <div class="stats"><div class="stat"><b>${list.length}</b><span>words in your bank</span></div><div class="stat"><b>${list.filter(w => learned(w)).length}</b><span>learned</span></div><div class="stat"><b>${due}</b><span>ready to practice</span></div></div>
+  ${form}
+  ${list.length ? `<button class="btn wide" data-act="practice" style="margin:4px 0 14px">Practice my words</button>
+  <div class="jar">${list.map(w => { const [st, cls] = bankStatus(w), x = S.mine[w]; return `<div class="jw"><div class="row between"><b>${esc(w)}</b><span class="chip ${cls}" style="font-size:13px;padding:2px 10px">${esc(st)}</span></div>
+    <div class="muted" style="font-size:15px">${esc(BYW[w].m)}</div>
+    ${x.note ? `<div class="muted" style="font-size:13px;margin-top:4px">Found in: ${esc(x.note)}</div>` : ''}
+    <div class="row between" style="margin-top:8px"><span class="muted" style="font-size:12px">${esc(BANK_LABEL[x.src] || '')} · added ${esc((x.added || '').slice(5))}</span>
+    <button class="linkish" style="font-size:14px" data-act="del" data-w="${esc(w)}">${S._del === w ? 'Tap again to remove' : 'Remove'}</button></div></div>`; }).join('')}</div>`
+  : '<p class="muted">Your bank is empty. Add the first word you find in a book!</p>'}`, {
+    home() { S._del = null; home(); },
+    practice() { R.startMine(); },
+    del(el) { const w = el.dataset.w; if (S._del !== w) { S._del = w; return myWords(); } S._del = null; delete S.mine[w]; if (BYW[w] && BYW[w].mine) { delete BYW[w]; delete S.words[w]; } save(); myWords('Removed "' + w + '".'); },
+    cancel() { myWords(); },
+    async add() {
+      const raw = document.getElementById('nw').value, note = document.getElementById('nn').value.trim().slice(0, 80), m = document.getElementById('amsg');
+      const t = norm(raw).replace(/[^a-z' -]/g, '');
+      if (!t || t.length < 2) { m.className = 'msg no'; m.textContent = 'Type a word first'; return; }
+      if (t.split(' ').length > 3) { m.className = 'msg no'; m.textContent = 'Just one word (or a short phrase), please'; return; }
+      const b = findBuilt(t);
+      if (b && isMine(b)) return myWords(`"${b}" is already in your bank.`);
+      if (isMine(t)) return myWords(`"${t}" is already in your bank.`);
+      if (b) { addMine(b, 'built', null, note); return myWords(b === t ? `Added "${b}"! Squishy already has a full card for it.` : `Added "${b}" (the base word for "${t}"). Squishy has a full card for it.`); }
+      m.className = 'msg'; m.textContent = 'Looking it up...';
+      const d = await dictLookup(t);
+      myWords('', {w: t, note, found: !d.missing && !d.offline, offline: d.offline, pos: d.pos || '', m: d.m || '', ex: d.ex || ''});
+    },
+    save() {
+      const mm = document.getElementById('dm').value.trim(), ex = document.getElementById('dx').value.trim(), msgEl = document.getElementById('dmsg');
+      if (mm.length < 3) { msgEl.className = 'msg no'; msgEl.textContent = 'Write what it means first'; return; }
+      const card = autoSentences({w: draft.w, g: 0, d: 0, pos: draft.pos || '', m: mm.slice(0, 220), ex: ex.slice(0, 220), gap: gapFrom(ex, draft.w), mine: true});
+      addMine(draft.w, draft.found && mm === draft.m ? 'dict' : draft.found ? 'dict' : 'own', card, draft.note);
+      myWords(`Added "${draft.w}" to your bank!`);
+    }
+  });
+  const f = document.getElementById(draft ? 'dm' : 'nw'); if (f && !draft) setTimeout(() => f.focus(), 50);
+}
+R.startMine = () => {
+  rollDay(); registerMine(); const t = today();
+  const list = mineList(), s_ = w => S.words[w];
+  const dueish = list.filter(w => !s_(w) || !s_(w).box || (!s_(w).m && s_(w).due <= t));
+  const rest = list.filter(w => !dueish.includes(w)).sort((a, b) => weakScore(BYW[b]) - weakScore(BYW[a]));
+  const q = shuffle(dueish).concat(rest).slice(0, 15);
+  if (!q.length) return myWords();
+  const T = {t0: Date.now(), goal: 1e9, start: S.daySp, limit: 60 * 60000, sp0: S.sp, moved: 0, pops: 0, queue: q, again: [], done: 0, boom: new Set(), newCount: 0, cap: 0, seen: new Set(), mineOnly: true, total: q.length};
+  S.sessions++; EV = []; save(); nextTrain(T);
+};
+function askMeaning(w, ctx, cb) {
+  const others = shuffle(Object.values(BYW).filter(o => o.w !== w.w && o.m && o.m !== w.m)).slice(0, 3).map(o => o.m);
+  const opts = shuffle([w.m, ...others]); const t0 = Date.now(); let locked = false;
+  render(shell(ctx, `<p class="q">What does <span class="hl">${esc(w.w)}</span> mean?</p>
+  <div class="opts">${opts.map((o, i) => `<button class="opt" data-act="pick" data-i="${i}">${esc(o)}</button>`).join('')}</div>${idkBtn}`),
+  base(ctx, {
+    pick(el) { if (locked) return; locked = true; const ok = opts[+el.dataset.i] === w.m; const fast = Date.now() - t0 < 2000;
+      el.classList.add(ok ? 'right' : 'wrong');
+      if (!ok && ctx.mode !== 'test') app.querySelectorAll('.opt').forEach(b => { if (opts[+b.dataset.i] === w.m) b.classList.add('right'); });
+      score(ctx, ok, ok ? 2 : (fast ? -3 : -1), !ok && fast, ok ? 'Right meaning' : fast ? 'Too fast. Was that a guess?' : 'Wrong meaning'); const chosenM = opts[+el.dataset.i]; setTimeout(() => cb(ok, false, {chosenM}), ok ? 800 : 1300); },
+    idk() { if (locked) return; locked = true; react('miss'); noted(w); cb(false, true); }
+  }));
+}
+// ---------- card packs: full cards made by Claude, pasted in by a grown-up ----------
+function packRequest() {
+  const ws_ = mineList().filter(w => (S.mine[w].src === 'dict' || S.mine[w].src === 'own'));
+  if (!ws_.length) return '';
+  return `Please make Super Squishy Vocab cards for these words my 11-year-old found in her reading (her current meaning is in brackets):
+${ws_.map(w => `- ${w} (${BYW[w].m})${S.mine[w].note ? ' — found in: ' + S.mine[w].note : ''}`).join('\n')}
+
+Reply with the line SQPACK, then exactly one line per word in this format, with 12 parts separated by | and nothing else:
+word|part of speech|kid-friendly meaning|example sentence|a correct sentence using the word|wrong sentence 1 (the word used with the wrong meaning)|wrong sentence 2 (the word used with wrong grammar)|wrong sentence 3 (wrong grammar)|why the correct sentence is right|a fill-in sentence with ____ where the exact word goes|opposite word or none|a short memory hook
+Keep the word spelled exactly as listed, and use that exact form in every sentence.`;
+}
+function readPack(text) {
+  let n = 0; const bad = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const f = line.split('|').map(x => x.trim()); if (f.length !== 12) continue;
+    const w = norm(f[0]); if (!w) continue;
+    if (!f[9].includes('____') || !f[2]) { bad.push(w); continue; }
+    const card = {w, g: 0, d: 0, pos: f[1], m: f[2], ex: f[3], ok: f[4], bad: [f[5], f[6], f[7]], why: f[8], gap: f[9], opp: /^none$/i.test(f[10]) ? '' : f[10], hook: f[11], mine: true};
+    if (BYW[w] && !BYW[w].mine) { bad.push(w); continue; }
+    const old = (S.mine || {})[w];
+    S.mine = S.mine || {}; S.mine[w] = {src: 'claude', added: old ? old.added : today(), note: old ? old.note : '', card}; BYW[w] = card; n++;
+  }
+  save(); return {n, bad};
 }
 // ---------- how points work ----------
 const RULES = [['Right sentence picked', 2], ['Filled the gap', 3], ['Spelled it right', 3], ['Perfect word (every question right)', 2], ['Boomerang word remembered', 3], ['Word pop: a word is mastered', 20], ['Spotted it in a book', 5], ["Said \"I don't know\"", 0], ['Wrong answer', -1], ['Wrong answer in under 2 seconds (guessing)', -3]];
@@ -639,7 +802,8 @@ function howHtml() {
 // ---------- shared question screens ----------
 function shell(ctx, body) {
   let prog = '';
-  if (ctx.mode === 'train') { const T = ctx.T; const got = S.daySp - T.start; const mins = Math.max(0, Math.ceil((T.goal - got) / 10)); prog = `<div class="prog"><span>${S.goalMin}-min training</span><div class="bar"><i style="width:${clamp(got / T.goal * 100, 0, 100)}%"></i></div><span>${Math.max(0, got)} / ${T.goal} pts · about ${mins} min left</span></div>`; }
+  if (ctx.mode === 'train' && ctx.T.mineOnly) { const T = ctx.T, n = Math.min(T.done, T.total); prog = `<div class="prog"><span>My word bank practice</span><div class="bar"><i style="width:${n / T.total * 100}%"></i></div><span>word ${n} of ${T.total}</span></div>`; }
+  else if (ctx.mode === 'train') { const T = ctx.T; const got = S.daySp - T.start; const mins = Math.max(0, Math.ceil((T.goal - got) / 10)); prog = `<div class="prog"><span>${S.goalMin}-min training</span><div class="bar"><i style="width:${clamp(got / T.goal * 100, 0, 100)}%"></i></div><span>${Math.max(0, got)} / ${T.goal} pts · about ${mins} min left</span></div>`; }
   if (ctx.mode === 'place') { const P = ctx.P, mins = (Date.now() - P.t0) / 60000, pct = Math.min(100, Math.max(P.n, mins / 30 * 100)), left = Math.max(1, Math.ceil(Math.min(30 - mins, (100 - P.n) * Math.max(.2, mins / Math.max(1, P.n))))); prog = `<div class="prog"><span>Placement test · word ${P.n}</span><div class="bar"><i style="width:${pct}%"></i></div><span>${pct >= 99 ? 'almost done' : 'about ' + left + ' min left'}</span></div>`; }
   if (ctx.mode === 'review') prog = '<div class="prog"><span>Reviewing the words you missed</span></div>';
   if (ctx.mode === 'test') { const X = ctx.X; prog = `<div class="prog"><span>${esc(X.title)}</span><div class="bar"><i style="width:${X.i / X.list.length * 100}%"></i></div><span>${X.i} of ${X.list.length}</span></div>`; }
@@ -686,7 +850,7 @@ function askSentence(w, ctx, cb) {
 function askType(w, ctx, cb, kind) {
   let tries = 0, locked = false;
   const head = kind === 'gap'
-    ? `<p class="q">Which word means: <b>${esc(w.m)}</b>?</p><p class="gap">${esc(w.gap).replace('____', '<span class="blank">?</span>')}</p>`
+    ? `<p class="q">Which word means: <b>${esc(w.m)}</b>?</p>${w.gap ? `<p class="gap">${esc(w.gap).replace('____', '<span class="blank">?</span>')}</p>` : `<p class="muted" style="margin:-4px 0 12px">Starts with "${esc(w.w[0])}" · ${w.w.length} letters</p>`}`
     : `<p class="q" style="text-align:center">Tap to hear the word, then spell it</p><button class="speak" data-act="hear" aria-label="Hear the word">${speakerIcon(56)}</button><p class="muted" style="text-align:center;margin:-6px 0 14px">${w.w.length} letters</p>`;
   render(shell(ctx, `${head}<form class="type" data-act="sub"><input class="ans" id="ans" ${kind === 'gap' ? 'autofocus' : ''} autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Your answer" placeholder="Type the word"><button class="btn">Submit</button></form><p id="msg" class="msg"></p>${idkBtn}`),
   base(ctx, {
@@ -701,8 +865,8 @@ function askType(w, ctx, cb, kind) {
 }
 function passageOf(w) {
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
-  const parts = [w.ex, w.ok, cap(w.gap.replace('____', w.w))];
-  return parts.filter((p, k) => parts.indexOf(p) === k).join(' ');
+  const parts = [w.ex, w.ok, w.gap ? cap(w.gap.replace('____', w.w)) : ''].filter(Boolean);
+  return parts.length ? parts.filter((p, k) => parts.indexOf(p) === k).join(' ') : cap(w.w) + ' means ' + w.m.replace(/\.$/, '') + '.';
 }
 let KTIMER = null;
 function karaoke(w, speak) {
@@ -725,6 +889,7 @@ function explain(w, info, ctx, next) {
   let pos = 0; const kara = text.split(/(\s+)/).map(t => { const c = pos; pos += t.length; if (!t.trim()) return t; return `<span data-c="${c}" class="${t.toLowerCase().includes(stem) ? 'tw' : ''}">${esc(t)}</span>`; }).join('');
   let fix = '';
   if (info.chosen) fix = `<div class="fix"><p class="no">&#10007; You picked: ${esc(info.chosen)}</p><p class="ok">&#10003; Right: ${esc(w.ok)}</p><p class="muted">${esc(w.why)}</p></div>`;
+  else if (info.chosenM) fix = `<div class="fix"><p class="no">&#10007; You picked: ${esc(info.chosenM)}</p><p class="ok">&#10003; Right: ${esc(w.m)}</p></div>`;
   else if (info.typed) fix = `<div class="fix"><p class="no">&#10007; You wrote: ${esc(info.typed)}</p><p class="ok">&#10003; The word is: <b style="letter-spacing:3px">${esc(w.w)}</b></p></div>`;
   const head = info.review ? 'Let\'s learn this one' : info.idk ? 'No problem! Here\'s how to use it' : 'Not quite. Here\'s how it works';
   render(shell(Object.assign({}, ctx, {line: info.idk ? pick(LINES.learn) : pick(LINES.miss)}), `<h2>${head}</h2>
@@ -748,7 +913,7 @@ function runWord(w, steps, ctx, done) {
     if (st === 'card') return showCard(w, ctx, step);
     if (st === 'know') return askKnow(w, ctx, v => { know = v; if (v === 'no') { all = false; noted(w); if (ctx.mode === 'test') return fin(false); return learn(); } step(); });
     const go = (ok, idk, extra) => { if (!ok) { all = false; if (ctx.mode === 'test') return fin(false); const info = Object.assign({step: st, idk}, extra || {}); if (ctx.mode === 'place') return explain(w, info, ctx, () => fin(false)); return explain(w, info, ctx, step); } step(); };
-    if (st === 'sentence') askSentence(w, ctx, go); else askType(w, ctx, go, st);
+    if (st === 'sentence') askSentence(w, ctx, go); else if (st === 'meaning') askMeaning(w, ctx, go); else askType(w, ctx, go, st);
   };
   step();
 }
@@ -855,22 +1020,28 @@ R.startTraining = () => {
   const boom = shuffle(Object.keys(S.words).filter(w => BYW[w] && S.words[w].m)).slice(0, 2 + Math.floor(Math.random() * 2));
   const T = {t0: Date.now(), goal: GOALS[S.goalMin], start: S.daySp, limit: S.goalMin * 90000, sp0: S.sp, moved: 0, pops: 0, queue: due.slice(), again: [], done: 0, boom: new Set(boom), newCount: 0, cap: newCap(), seen: new Set()};
   boom.forEach((w, i) => T.queue.splice(Math.min(T.queue.length, 3 + i * 5), 0, w));
+  const mineDue = T.queue.filter(isMine), mineNew = shuffle(mineList().filter(w => { const x = S.words[w]; return !x || (!x.box && !x.card); })).slice(0, 3);
+  T.queue = T.queue.filter(w => !isMine(w) || mineDue.slice(0, 5).includes(w));
+  mineNew.forEach((w, i) => T.queue.splice(Math.min(T.queue.length, 1 + i * 4), 0, w));
   S.sessions++; EV = []; save(); nextTrain(T);
 };
 function nextTrain(T) {
   rollDay();
   if (S.daySp - T.start >= T.goal || Date.now() - T.t0 > T.limit) return trainDone(T, 'goal');
+  if (T.mineOnly && !T.queue.length && !T.again.length) return trainDone(T, 'mine');
   let w = null, fresh_ = false;
   const ai = T.again.findIndex(a => T.done >= a.at); if (ai >= 0) w = T.again.splice(ai, 1)[0].w;
   if (!w) w = T.queue.shift();
-  if (!w) { w = newWord(T); if (w) { fresh_ = true; T.newCount++; } }
+  if (!w && !T.mineOnly) { w = newWord(T); if (w) { fresh_ = true; T.newCount++; } }
   if (!w && T.again.length) { T.again.sort((a, b) => a.at - b.at); w = T.again.shift().w; }
-  if (!w) w = extraReview(T);
+  if (!w && !T.mineOnly) w = extraReview(T);
+  if (!w && T.mineOnly) return trainDone(T, 'mine');
   if (!w) { const st = gateState(); return trainDone(T, st.kind !== 'level' || st.ready ? 'ready' : 'empty'); }
   T.done++; T.seen.add(w);
   const s = ws(w), boom = T.boom.has(w), needCard = !s.card && s.box < 4;
-  const steps = needCard ? ['card', 'sentence', 'gap', 'spell'] : ['sentence', s.box % 2 ? 'gap' : 'spell'];
-  const line = s.recheck ? 'Memory check! Squishy explained this one earlier.' : boom ? 'Boomerang word! Remember this one?' : fresh_ ? 'New word coming up!' : rungOf(BYW[w]) < S.rung ? 'A word from an earlier level. Let\'s lock it in!' : 'Review time!';
+  const full = !!BYW[w].ok, first = full ? 'sentence' : 'meaning';
+  const steps = needCard ? ['card', first, 'gap', 'spell'] : [first, s.box % 2 ? 'gap' : 'spell'];
+  const line = s.recheck ? 'Memory check! Squishy explained this one earlier.' : boom ? 'Boomerang word! Remember this one?' : isMine(w) ? (s.box ? 'One of YOUR words. Remember it?' : 'A word from your word bank!') : fresh_ ? 'New word coming up!' : rungOf(BYW[w]) < S.rung ? 'A word from an earlier level. Let\'s lock it in!' : 'Review time!';
   const ctx = {mode: 'train', T, line, stop() { trainDone(T, 'stop'); }};
   if (needCard) s.card = true;
   const pre = !!s.recheck; T.justExplained = T.justExplained || new Set(); T.justExplained.delete(w);
@@ -879,6 +1050,7 @@ function nextTrain(T) {
 function updateBox(w, ok, boom, T) {
   const s = ws(w); const wasCheck = s.recheck && !T.justExplained?.has(w);
   if (wasCheck) { memCheck(w, ok); if (!ok) s.recheck = true; }
+  if (ok && T.mineOnly && s.box > 0 && s.due > today()) { s.right++; return; }
   if (ok) {
     s.right++;
     if (boom) { pts(3, 'Boomerang word remembered'); s.due = dstr(30); }
@@ -887,7 +1059,7 @@ function updateBox(w, ok, boom, T) {
   } else {
     s.wrong++; if (boom || s.box >= 4) { s.forgot = (s.forgot || 0) + 1; S.forgot = (S.forgot || 0) + 1; }
     if (boom) { s.m = false; s.box = 3; s.due = dstr(3); }
-    else { s.box = 1; s.due = today(); T.again.push({w, at: T.done + (3 + Math.floor(Math.random() * 5))}); }
+    else { s.box = 1; s.due = today(); T.re = T.re || {}; T.re[w] = (T.re[w] || 0) + 1; if (!T.mineOnly || T.re[w] < 2) T.again.push({w, at: T.done + (T.mineOnly ? 1 + Math.floor(Math.random() * 2) : 3 + Math.floor(Math.random() * 5))}); }
   }
 }
 function trainDone(T, why) {
@@ -901,13 +1073,13 @@ function trainDone(T, why) {
     <table>${rows.map(([l, g]) => `<tr><td>${esc(l)}${g.c > 1 ? ` <span class="muted">× ${g.c}</span>` : ''}</td><td class="n"><b class="${g.n > 0 ? 'cp' : g.n < 0 ? 'cm' : ''}">${sgn(g.n)}</b></td></tr>`).join('')}
     <tr><td><b>Won</b></td><td class="n"><b class="cp">${sgn(gained)}</b></td></tr><tr><td><b>Lost</b></td><td class="n"><b class="cm">${sgn(lost)}</b></td></tr></table>
     ${lost < 0 ? `<p class="muted" style="font-size:15px;margin:10px 0 0">Tip: if you're not sure, tap "I don't know" instead of guessing. It costs nothing, and Squishy shows you the word.</p>` : ''}</div>` : '';
-  const canGate = st.kind !== 'done' && !st.locked && (st.kind === 'grade' || st.ready);
-  const head = why === 'goal' ? 'Goal reached!' : why === 'ready' ? (canGate ? 'Level complete! Test time!' : 'Every word practiced for today!') : why === 'empty' ? 'You practiced every word for today!' : 'Nice work!';
+  const canGate = !T.mineOnly && st.kind !== 'done' && !st.locked && (st.kind === 'grade' || st.ready);
+  const head = why === 'mine' ? 'Word bank practice done!' : why === 'goal' ? 'Goal reached!' : why === 'ready' ? (canGate ? 'Level complete! Test time!' : 'Every word practiced for today!') : why === 'empty' ? 'You practiced every word for today!' : 'Nice work!';
   render(`<div class="card" style="text-align:center"><div class="sqwrap" style="margin:0 auto" data-act="tap">${squishy('good')}</div><h1>${head}</h1>
   <div class="stats"><div class="stat"><b>${earned >= 0 ? '+' : ''}${earned}</b><span>points</span></div><div class="stat"><b>${T.moved}</b><span>words moved up</span></div><div class="stat"><b>${T.pops}</b><span>word pops</span></div></div>
   <p class="muted">Streak: ${S.streak} day${S.streak === 1 ? '' : 's'}. ${S.lastGoal === today() ? "Today's goal is done." : 'Keep going to reach today\'s goal.'}${T.newCount >= T.cap && T.cap < 10 ? ' Squishy slowed down new words today so you can lock in the ones you\'ve met.' : ''}</p>${breakdown}
-  <div class="row" style="justify-content:center;margin-top:16px"><button class="btn ghost" data-act="home">Home</button>${canGate ? `<button class="btn" data-act="gate">Take the ${st.kind === 'grade' ? 'grade ' + st.g : 'level ' + st.l} test</button>` : why === 'goal' || why === 'stop' ? '<button class="btn" data-act="more">Train more</button>' : ''}</div></div>`,
-  { home, more() { R.startTraining(); }, gate() { R.startGate(); }, tap() { react('good'); } });
+  <div class="row" style="justify-content:center;margin-top:16px"><button class="btn ghost" data-act="home">Home</button>${canGate ? `<button class="btn" data-act="gate">Take the ${st.kind === 'grade' ? 'grade ' + st.g : 'level ' + st.l} test</button>` : T.mineOnly ? '<button class="btn" data-act="bank">My word bank</button>' : why === 'goal' || why === 'stop' ? '<button class="btn" data-act="more">Train more</button>' : ''}</div></div>`,
+  { home, more() { R.startTraining(); }, bank() { myWords(); }, gate() { R.startGate(); }, tap() { react('good'); } });
 }
 
 // ---------- gate tests: every level ends with one, earlier words come back ----------
