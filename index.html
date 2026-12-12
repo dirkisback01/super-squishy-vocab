@@ -1089,7 +1089,7 @@ function nextTrain(T) {
   T.done++; T.seen.add(w);
   const s = ws(w), boom = T.boom.has(w), needCard = !s.card && s.box < 4;
   const full = !!BYW[w].ok, first = full ? 'sentence' : 'meaning';
-  const steps = needCard ? ['card', first, 'gap', 'spell'] : [first, s.box % 2 ? 'gap' : 'spell'];
+  const steps = needCard ? ['know', first, 'gap', 'spell'] : [first, s.box % 2 ? 'gap' : 'spell'];
   const line = s.recheck ? 'Memory check! Squishy explained this one earlier.' : boom ? 'Boomerang word! Remember this one?' : isMine(w) ? (s.box ? 'One of YOUR words. Remember it?' : 'A word from your word bank!') : fresh_ ? 'New word coming up!' : rungOf(BYW[w]) < S.rung ? 'A word from an earlier level. Let\'s lock it in!' : 'Review time!';
   const ctx = {mode: 'train', T, line, stop() { trainDone(T, 'stop'); }};
   if (needCard) s.card = true;
