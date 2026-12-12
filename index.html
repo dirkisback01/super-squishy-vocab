@@ -159,6 +159,7 @@ svg.legend{animation:shue 4s linear infinite}
 .jar{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:10px}
 .jw{background:var(--card);border-radius:20px;padding:12px 14px;box-shadow:0 3px 0 var(--line)}
 .jw b{font-size:20px}
+.gbox{background:var(--bg2,rgba(127,127,127,.06));border-radius:18px;padding:12px 14px;margin:10px 0}.gp{font-weight:700;font-size:17px;margin-bottom:4px}.gin{font-size:19px!important;width:100%;display:block;margin-top:4px}.gsent{font-size:19px;margin:8px 0}
 .lbl{display:block;font-size:16px;font-weight:600;margin:6px 0}.lbl textarea{display:block;width:100%;margin-top:4px;font-size:18px;font-weight:400}
 .chip.on{background:var(--goodbg);border-color:var(--good)}.bankicon{font-size:46px;width:104px;text-align:center;flex:0 0 auto}
 textarea{width:100%;min-height:110px;border-radius:14px;border:2px solid var(--line);background:var(--bg);padding:10px;font:14px/1.4 ui-monospace,Menlo,monospace}
@@ -526,8 +527,10 @@ function gateHtml(st) {
   if (st.ready) return `<div class="row between" style="margin-top:12px"><p style="margin:0;flex:1 1 260px">Level ${st.l} test unlocked: 18 questions, 12 from this level and 6 from earlier ones. Pass with 80%.</p><button class="btn" data-act="gate">Take the level ${st.l} test</button></div>`;
   return `<p class="muted" style="margin:12px 0 0">Learn ${st.need} of the ${rungWords(S.rung).length} words to unlock the level ${st.l} test. ${st.need - st.got} to go!</p>`;
 }
-function home() {
+function home(skipGrat) {
   rollDay(); S.grade = gd(S.rung)[0]; setGrade(); save();
+  if (S.placed && skipGrat !== true && G().shown !== today() && !gratDone()) return gratScreen(true);
+  const mem = S.placed && Math.random() < .3 ? gratMemory() : null;
   const goal = GOALS[S.goalMin], pct = clamp(S.daySp / goal * 100, 0, 100);
   const [cg, cl] = gd(S.rung), lw = rungWords(S.rung).length, ln = rungLearned(S.rung), st = gateState();
   const gstatus = g => !LVLS[g].length ? 'Coming soon' : S.gradePassed[g] === 'place' ? 'Tested out' : S.gradePassed[g] ? 'Passed' : (S.placed && g < cg) ? 'Tested out' : g === cg ? (S.placed ? 'Level ' + cl + ' of ' + LV : 'Start here') : 'Locked';
@@ -541,7 +544,7 @@ function home() {
   render(`
   <div class="hero">
     <div class="sqwrap" data-act="tap" aria-label="Squishy">${squishy()}</div>
-    <div><h1>Super Squishy Vocab</h1><div class="say" id="bub">${esc(S.placed ? pick(LINES.hi) : "Hi! I'm Squishy. Let's find out how many words you already know!")}</div>
+    <div><h1>Super Squishy Vocab</h1><div class="say" id="bub">${esc(mem || (S.placed ? pick(LINES.hi) : "Hi! I'm Squishy. Let's find out how many words you already know!"))}</div>
     <p class="muted" style="margin:10px 0 0;font-size:16px">Squishy has eaten ${jarCount()} word${jarCount() === 1 ? '' : 's'} so far and is ${GN[S.grade]} right now.</p></div>
   </div>
   <div class="stats">
@@ -552,6 +555,7 @@ function home() {
   <button class="card albumcard" data-act="album"><div class="mini3">${(() => { const mine = SQUISHIES.filter(q => (S.squish || {})[q.id]); const show = mine.slice(-3); while (show.length < 3) show.unshift(null); return show.map(q => q ? `<span>${sqSvg(q)}</span>` : `<span class="locked">${sqSvg(SQUISHIES[0])}</span>`).join(''); })()}</div>
     <div style="flex:1 1 150px;min-width:150px;text-align:left"><h2 style="margin:0">My squishies</h2><span class="muted">${owned()} of 100 collected · win one each time you reach your daily goal</span></div><span class="btn small">Open album</span></button>
   ${S.placed ? `<button class="card albumcard" data-act="bank"><div class="bankicon" aria-hidden="true">&#128214;</div><div style="flex:1 1 150px;min-width:150px;text-align:left"><h2 style="margin:0">My word bank</h2><span class="muted">${mineList().length ? mineList().length + ' word' + (mineList().length === 1 ? '' : 's') + ' you found · practice any time' : 'Found a word you didn\'t know? Add it here'}</span></div><span class="btn small">${mineList().length ? 'Open' : 'Add a word'}</span></button>` : ''}
+  ${S.placed ? `<button class="card albumcard" data-act="gbank"><div class="bankicon" aria-hidden="true">💛</div><div style="flex:1 1 150px;min-width:150px;text-align:left"><h2 style="margin:0">My gratitude bank</h2><span class="muted">${gratDone() ? 'Today\'s 3 good things are saved' : 'Write 3 good things for +30 points'}</span></div><span class="btn small">${gratDone() ? 'Open' : 'Write'}</span></button>` : ''}
   ${S.placed ? `<div class="card">
     <div class="row between"><h2 style="margin:0">Grade ${cg} · Level ${cl} of ${LV}</h2><span class="muted">${ln} / ${lw} words learned</span></div>
     <div class="bar" style="margin:12px 0 4px"><i style="width:${lw ? ln / lw * 100 : 0}%"></i></div>${gateHtml(st)}
@@ -572,7 +576,7 @@ function home() {
     goal(el) { S.goalMin = +el.dataset.m; save(); home(); },
     start() { S.placed ? R.startTraining() : R.startPlacement(); },
     gate() { R.startGate(); },
-    jar() { jar(); }, parent() { parentView(); }, points() { pointsView(); }, album() { album(); }, bank() { myWords(); }
+    jar() { jar(); }, parent() { parentView(); }, points() { pointsView(); }, album() { album(); }, bank() { myWords(); }, gbank() { gratDone() ? gratBank() : gratScreen(false); }
   });
 }
 
@@ -816,6 +820,58 @@ function readPack(text) {
     S.mine = S.mine || {}; S.mine[w] = {src: 'claude', added: old ? old.added : today(), note: old ? old.note : '', card}; BYW[w] = card; n++;
   }
   save(); return {n, bad};
+}
+// ---------- gratitude: three thankful things a day ----------
+const GPROMPTS = ['Someone who helped you', 'Something fun you did recently', 'Something in nature', 'Something you like about yourself', 'A food you love', 'Someone in your family', 'A friend', 'Something at school', 'Something that made you laugh', 'A place you love', 'Something you have that you would miss', 'A teacher or coach', 'Something you learned', 'An animal or pet', 'Something that went well today'];
+const G = () => (S.grat = S.grat || {shown: '', days: {}, paid: {}});
+const gratDone = d => !!(G().days[d || today()] || []).length;
+function dayPrompts(d) { let h = 0; for (const c of d) h = (h * 31 + c.charCodeAt(0)) >>> 0; const a = GPROMPTS.slice(); const out = []; while (out.length < 3) { h = (h * 1103515245 + 12345) >>> 0; out.push(a.splice(h % a.length, 1)[0]); } return out; }
+const gratSentence = e => `I'm grateful for ${e.what.replace(/[.!]+$/, '')} because ${e.why.replace(/[.!]+$/, '')}.`;
+const niceDate = d => { try { return new Date(d + 'T12:00:00').toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'}); } catch (e) { return d; } };
+function gratMemory() { const ds = Object.keys(G().days).filter(d => d < today()); if (!ds.length) return null; const d = pick(ds), e = pick(G().days[d]); return `Remember? On ${niceDate(d)} you wrote: "${gratSentence(e)}"`; }
+function gratScreen(first, msg, keep) {
+  const g = G(), t = today(); if (first) { g.shown = t; save(); }
+  const ps = dayPrompts(t), vals = keep || [{}, {}, {}];
+  render(`<div class="hero"><div class="sqwrap" data-act="tap" aria-label="Squishy">${squishy()}</div><div><h1>Three good things</h1><div class="say" id="bub">${esc(msg || 'Before we play: what are 3 things you are grateful for today, and why?')}</div></div></div>
+  <div class="card"><p class="muted" style="margin:0 0 10px;font-size:16px">Write 3 full sentences. Tell Squishy <b>what</b> and <b>why</b>. You earn <b>+30 Squish Points</b> once a day.</p>
+  ${ps.map((p, i) => `<div class="gbox"><div class="gp">${i + 1}. ${esc(p)}</div>
+    <label class="lbl">I'm grateful for<input class="ans gin" id="gw${i}" value="${esc(vals[i].what || '')}" autocomplete="off" placeholder="my grandma" aria-label="I'm grateful for"></label>
+    <label class="lbl">because<input class="ans gin" id="gy${i}" value="${esc(vals[i].why || '')}" autocomplete="off" placeholder="she reads stories with me" aria-label="because"></label>
+    <p class="msg no" id="gm${i}"></p></div>`).join('')}
+  <div class="row"><button class="btn" data-act="gsave">Save my 3 good things</button>${first ? '<button class="linkish" data-act="gskip">Skip for today (no points)</button>' : '<button class="linkish" data-act="home">Back</button>'}</div></div>`, {
+    tap() { react('good'); },
+    home, gskip() { home(true); },
+    gsave() {
+      const ent = ps.map((p, i) => ({p, what: document.getElementById('gw' + i).value.trim(), why: document.getElementById('gy' + i).value.trim()}));
+      const y = new Date(new Date(t + 'T12:00:00').getTime() - 864e5).toISOString().slice(0, 10), old = (G().days[y] || []).map(e => norm(e.what + ' ' + e.why));
+      let bad = false; const seen = new Set();
+      ent.forEach((e, i) => { const m = document.getElementById('gm' + i); let why = '';
+        const words = s => s.split(/\s+/).filter(Boolean).length;
+        if (!e.what) why = 'Write what you are grateful for.'; else if (words(e.why) < 2) why = 'Tell Squishy why, in a few words.';
+        else if (words(e.what) + words(e.why) < 5) why = 'Make it a full sentence, a little longer.';
+        else if (seen.has(norm(e.what))) why = 'Pick something different from your other lines.';
+        else if (old.includes(norm(e.what + ' ' + e.why))) why = 'You wrote that yesterday. Find something new today!';
+        seen.add(norm(e.what)); m.textContent = why; if (why) bad = true; });
+      if (bad) { react('miss'); return; }
+      G().days[t] = ent; const paid = G().paid[t]; G().paid[t] = true; save();
+      if (!paid) pts(30, 'Grateful for 3 good things', true);
+      react('good'); gratThanks(ent);
+    }
+  });
+}
+function gratThanks(ent) {
+  render(`<div class="hero"><div class="sqwrap" data-act="tap">${squishy()}</div><div><h1>Thank you!</h1><div class="say" id="bub">Those are lovely. Squishy saved them in your gratitude bank.</div></div></div>
+  <div class="card">${ent.map(e => `<p class="gsent">💛 ${esc(gratSentence(e))}</p>`).join('')}<div class="row"><button class="btn" data-act="home">Let's play!</button><button class="btn ghost" data-act="gbank">My gratitude bank</button></div></div>`,
+  {home, gbank: gratBank, tap() { react('good'); }});
+  setTimeout(() => talk('Thank you! Those are lovely.'), 300);
+}
+function gratBank() {
+  const ds = Object.keys(G().days).sort().reverse(), n = ds.reduce((a, d) => a + G().days[d].length, 0);
+  render(`<div class="row between"><h1>My gratitude bank</h1><button class="btn ghost small" data-act="home">Home</button></div>
+  <div class="stats"><div class="stat"><b>${n}</b><span>good things saved</span></div><div class="stat"><b>${ds.length}</b><span>days</span></div></div>
+  ${gratDone() ? '' : '<button class="btn wide" data-act="add" style="margin:6px 0 14px">Add today\'s 3 good things</button>'}
+  ${ds.length ? ds.map(d => `<div class="card"><h2 style="font-size:20px">${esc(niceDate(d))}</h2>${G().days[d].map(e => `<p class="gsent">💛 ${esc(gratSentence(e))}</p>`).join('')}</div>`).join('') : '<p class="muted">Nothing here yet. Your first 3 good things will appear here.</p>'}`,
+  {home, add() { gratScreen(false); }});
 }
 // ---------- how points work ----------
 const RULES = [['Right sentence picked', 2], ['Filled the gap', 3], ['Spelled it right', 3], ['Perfect word (every question right)', 2], ['Boomerang word remembered', 3], ['Word pop: a word is mastered', 20], ['Spotted it in a book', 5], ["Said \"I don't know\"", 0], ['Wrong answer', -1], ['Wrong answer in under 2 seconds (guessing)', -3]];
