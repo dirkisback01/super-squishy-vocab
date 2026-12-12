@@ -782,9 +782,10 @@ R.startMine = () => {
 function askMeaning(w, ctx, cb) {
   const others = shuffle(Object.values(BYW).filter(o => o.w !== w.w && o.m && o.m !== w.m)).slice(0, 3).map(o => o.m);
   const opts = shuffle([w.m, ...others]); const t0 = Date.now(); let locked = false;
-  render(shell(ctx, `<p class="q">What does <span class="hl">${esc(w.w)}</span> mean?</p>
+  render(shell(ctx, `<div class="row" style="gap:12px;align-items:center;margin-bottom:6px"><p class="q" style="margin:0;flex:1 1 260px">What does <span class="hl">${esc(w.w)}</span> mean?</p><button class="speak" style="width:60px;height:60px;margin:0" data-act="hear" aria-label="Hear the word">${speakerIcon(28)}</button></div>
   <div class="opts">${opts.map((o, i) => `<button class="opt" data-act="pick" data-i="${i}">${esc(o)}</button>`).join('')}</div>${idkBtn}`),
   base(ctx, {
+    hear() { say(w.w); },
     pick(el) { if (locked) return; locked = true; const ok = opts[+el.dataset.i] === w.m; const fast = Date.now() - t0 < 2000;
       el.classList.add(ok ? 'right' : 'wrong');
       if (!ok && ctx.mode !== 'test') app.querySelectorAll('.opt').forEach(b => { if (opts[+b.dataset.i] === w.m) b.classList.add('right'); });
@@ -864,9 +865,13 @@ function askKnow(w, ctx, cb) {
 }
 function askSentence(w, ctx, cb) {
   const opts = shuffle([w.ok, ...w.bad]); const t0 = Date.now(); let locked = false;
-  render(shell(ctx, `<p class="q">Which sentence uses <span class="hl">${esc(w.w)}</span> correctly?</p>
+  render(shell(ctx, `<div class="row" style="gap:12px;align-items:center;margin-bottom:6px"><p class="q" style="margin:0;flex:1 1 260px">Which sentence uses <span class="hl">${esc(w.w)}</span> correctly?</p>
+  <button class="speak" style="width:60px;height:60px;margin:0" data-act="hear" aria-label="Hear the word">${speakerIcon(28)}</button></div>
+  <button class="btn ghost small" data-act="readall" style="margin:4px 0 8px">${speakerIcon(18)} Read the sentences to me</button>
   <div class="opts">${opts.map((o, i) => `<button class="opt" data-act="pick" data-i="${i}">${esc(o)}</button>`).join('')}</div>${idkBtn}`),
   base(ctx, {
+    hear() { say(w.w); },
+    readall() { const els = Array.from(app.querySelectorAll('.opt')); let k = 0; const go = () => { els.forEach(e => e.style.outline = ''); if (k >= opts.length || !document.body.contains(els[0])) return; els[k].style.outline = '4px solid var(--lemon, #ffd43b)'; const u = say(opts[k], 'word'); k++; if (u) { u.onend = () => setTimeout(go, 350); u.onerror = () => setTimeout(go, 350); } else setTimeout(go, 1500); }; go(); },
     pick(el) { if (locked) return; locked = true; const ok = opts[+el.dataset.i] === w.ok; const fast = Date.now() - t0 < 2000;
       el.classList.add(ok ? 'right' : 'wrong');
       if (!ok && ctx.mode !== 'test') app.querySelectorAll('.opt').forEach(b => { if (opts[+b.dataset.i] === w.ok) b.classList.add('right'); });
@@ -877,11 +882,12 @@ function askSentence(w, ctx, cb) {
 function askType(w, ctx, cb, kind) {
   let tries = 0, locked = false;
   const head = kind === 'gap'
-    ? `<p class="q">Which word means: <b>${esc(w.m)}</b>?</p>${w.gap ? `<p class="gap">${esc(w.gap).replace('____', '<span class="blank">?</span>')}</p>` : `<p class="muted" style="margin:-4px 0 12px">Starts with "${esc(w.w[0])}" · ${w.w.length} letters</p>`}`
+    ? `<div class="row" style="gap:12px;align-items:center"><p class="q" style="margin:0;flex:1 1 260px">Which word means: <b>${esc(w.m)}</b>?</p><button class="speak" style="width:60px;height:60px;margin:0" data-act="hearm" aria-label="Hear the question">${speakerIcon(28)}</button></div>${w.gap ? `<p class="gap">${esc(w.gap).replace('____', '<span class="blank">?</span>')}</p>` : `<p class="muted" style="margin:-4px 0 12px">Starts with "${esc(w.w[0])}" · ${w.w.length} letters</p>`}`
     : `<p class="q" style="text-align:center">Tap to hear the word, then spell it</p><button class="speak" data-act="hear" aria-label="Hear the word">${speakerIcon(56)}</button><p class="muted" style="text-align:center;margin:-6px 0 14px">${w.w.length} letters</p>`;
   render(shell(ctx, `${head}<form class="type" data-act="sub"><input class="ans" id="ans" ${kind === 'gap' ? 'autofocus' : ''} autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Your answer" placeholder="Type the word"><button class="btn">Submit</button></form><p id="msg" class="msg"></p>${idkBtn}`),
   base(ctx, {
     hear() { sayWord(w); },
+    hearm() { say('Which word means: ' + w.m); },
     sub() { if (locked) return; const inp = document.getElementById('ans'), m = document.getElementById('msg'); const a = norm(inp.value);
       if (!a) { m.className = 'msg no'; m.textContent = 'Type an answer first'; m.dataset.err = 1; return; }
       if (a === w.w) { locked = true; inp.classList.add('right'); m.className = 'msg ok'; m.textContent = pick(LINES.good); score(ctx, true, 3, false, kind === 'gap' ? 'Filled the gap' : 'Spelled it right'); setTimeout(() => cb(true), 900); return; }
@@ -1089,7 +1095,7 @@ function nextTrain(T) {
   T.done++; T.seen.add(w);
   const s = ws(w), boom = T.boom.has(w), needCard = !s.card && s.box < 4;
   const full = !!BYW[w].ok, first = full ? 'sentence' : 'meaning';
-  const steps = needCard ? ['know', first, 'gap', 'spell'] : [first, s.box % 2 ? 'gap' : 'spell'];
+  const steps = needCard ? ['know', first, 'gap', 'spell'] : ['know', first, s.box % 2 ? 'gap' : 'spell'];
   const line = s.recheck ? 'Memory check! Squishy explained this one earlier.' : boom ? 'Boomerang word! Remember this one?' : isMine(w) ? (s.box ? 'One of YOUR words. Remember it?' : 'A word from your word bank!') : fresh_ ? 'New word coming up!' : rungOf(BYW[w]) < S.rung ? 'A word from an earlier level. Let\'s lock it in!' : 'Review time!';
   const ctx = {mode: 'train', T, line, stop() { trainDone(T, 'stop'); }};
   if (needCard) s.card = true;
